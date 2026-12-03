@@ -1,0 +1,6 @@
+{
+  "name": "Chemistry Universe",
+  "description": "Chemistry Universe | عالم الكيمياء - Offline-first bilingual Grade 10 chemistry app for students and teachers featuring lessons, virtual lab, timed quizzes, lab report PDF export, badges, and certificates.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

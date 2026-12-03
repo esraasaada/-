@@ -1,0 +1,632 @@
+package com.example.ui.screens
+
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.data.local.LabReportEntity
+import com.example.data.local.LessonEntity
+import com.example.data.local.LessonPlanEntity
+import com.example.data.local.QuizQuestionEntity
+import com.example.data.local.StudentProfileEntity
+import com.example.data.local.UnitEntity
+import com.example.ui.ChemUiState
+import com.example.ui.i18n.AppStrings
+import com.example.ui.theme.ChemAmber
+import com.example.ui.theme.ChemEmerald
+import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.utils.PdfExportHelper
+import java.io.File
+import java.util.UUID
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TeacherScreen(
+    state: ChemUiState,
+    strings: AppStrings,
+    onSaveUnit: (UnitEntity) -> Unit,
+    onDeleteUnit: (String) -> Unit,
+    onSwapUnits: (UnitEntity, UnitEntity) -> Unit,
+    onSaveLesson: (LessonEntity) -> Unit,
+    onDeleteLesson: (String) -> Unit,
+    onSwapLessons: (LessonEntity, LessonEntity) -> Unit,
+    onSavePlan: (LessonPlanEntity) -> Unit,
+    onDeletePlan: (Long) -> Unit,
+    onSaveQuestion: (QuizQuestionEntity) -> Unit,
+    onDeleteQuestion: (String) -> Unit,
+    onSaveStudent: (StudentProfileEntity) -> Unit,
+    onSelectStudent: (StudentProfileEntity) -> Unit,
+    onDeleteStudent: (Long) -> Unit,
+    onUpdateTeacherName: (String) -> Unit,
+    onOpenReportEditor: (LabReportEntity) -> Unit
+) {
+    val isArabic = state.settings.language.isRtl
+    val context = LocalContext.current
+    var selectedTab by remember { mutableIntStateOf(0) }
+
+    var editingUnit by remember { mutableStateOf<UnitEntity?>(null) }
+    var editingLesson by remember { mutableStateOf<LessonEntity?>(null) }
+    var editingPlan by remember { mutableStateOf<LessonPlanEntity?>(null) }
+    var editingQuestion by remember { mutableStateOf<QuizQuestionEntity?>(null) }
+    var editingStudent by remember { mutableStateOf<StudentProfileEntity?>(null) }
+
+    var pendingPdfFile by remember { mutableStateOf<File?>(null) }
+    val savePdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        val src = pendingPdfFile
+        if (uri != null && src != null) {
+            val ok = PdfExportHelper.copyFileToUri(context, src, uri)
+            Toast.makeText(
+                context,
+                if (ok) (if (isArabic) "تم حفظ ملف PDF" else "PDF saved")
+                else (if (isArabic) "تعذر حفظ الملف" else "Save failed"),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        pendingPdfFile = null
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        PrimaryScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 12.dp) {
+            Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text(strings.teacherPrepTab) }, modifier = Modifier.testTag("teacher_tab_prep"))
+            Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text(strings.teacherPlansTab) }, modifier = Modifier.testTag("teacher_tab_plans"))
+            Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text(strings.teacherRosterTab) }, modifier = Modifier.testTag("teacher_tab_roster"))
+            Tab(selected = selectedTab == 3, onClick = { selectedTab = 3 }, text = { Text(strings.teacherQuizBankTab) }, modifier = Modifier.testTag("teacher_tab_quizbank"))
+        }
+
+        when (selectedTab) {
+            0 -> TeacherCourseTab(
+                units = state.units,
+                lessons = state.lessons,
+                isArabic = isArabic,
+                strings = strings,
+                onNewUnit = {
+                    editingUnit = UnitEntity(
+                        id = "unit_custom_${UUID.randomUUID().toString().take(6)}",
+                        orderIndex = (state.units.maxOfOrNull { it.orderIndex } ?: 0) + 1,
+                        titleEn = "",
+                        titleAr = "",
+                        subtitleEn = "",
+                        subtitleAr = "",
+                        summaryEn = "",
+                        summaryAr = "",
+                        formulaBadge = "Chem",
+                        isCustomByTeacher = true
+                    )
+                },
+                onEditUnit = { editingUnit = it },
+                onDeleteUnit = onDeleteUnit,
+                onSwapUnits = onSwapUnits,
+                onNewLesson = {
+                    val firstUnit = state.units.firstOrNull()
+                    editingLesson = LessonEntity(
+                        id = "lesson_${UUID.randomUUID().toString().take(6)}",
+                        unitId = firstUnit?.id ?: "unit_1",
+                        unitOrder = firstUnit?.orderIndex ?: 1,
+                        lessonOrder = state.lessons.size + 1,
+                        titleEn = "",
+                        titleAr = "",
+                        objectivesEn = "",
+                        objectivesAr = "",
+                        vocabularyEn = "",
+                        vocabularyAr = "",
+                        summaryEn = "",
+                        summaryAr = "",
+                        contentEn = "",
+                        contentAr = "",
+                        keyEquation = "A + B → C",
+                        reviewEn = "",
+                        reviewAr = "",
+                        activityPromptEn = "Check",
+                        activityPromptAr = "تحقق",
+                        activityQuestionEn = "",
+                        activityQuestionAr = "",
+                        activityOptionsEn = "Option A|Option B|Option C|Option D",
+                        activityOptionsAr = "خيار أ|خيار ب|خيار ج|خيار د",
+                        activityCorrectIndex = 0,
+                        isCustomByTeacher = true
+                    )
+                },
+                onEditLesson = { editingLesson = it },
+                onDeleteLesson = onDeleteLesson,
+                onSwapLessons = onSwapLessons
+            )
+
+            1 -> LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
+                    Button(
+                        onClick = {
+                            editingPlan = LessonPlanEntity(
+                                unitId = state.units.firstOrNull()?.id ?: "unit_1",
+                                topicTitle = "",
+                                learningObjectives = "",
+                                keyVocabulary = "",
+                                lessonSteps = "",
+                                teachingResources = "",
+                                studentActivities = "",
+                                differentiation = "",
+                                formativeAssessment = "",
+                                safetyNotes = "",
+                                uaeConnection = ""
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("teacher_add_plan_btn")
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null)
+                        Spacer(Modifier.size(8.dp))
+                        Text(strings.addNewPlan)
+                    }
+                }
+                items(state.lessonPlans, key = { it.id }) { plan ->
+                    val unitObj = state.units.find { it.id == plan.unitId }
+                    val unitLabel = if (isArabic) unitObj?.titleAr ?: plan.unitId else unitObj?.titleEn ?: plan.unitId
+                    Card(
+                        shape = MaterialTheme.shapes.medium,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(plan.topicTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text(unitLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                }
+                                Row {
+                                    IconButton(onClick = { editingPlan = plan }) { Icon(Icons.Default.Edit, contentDescription = strings.editLesson) }
+                                    IconButton(onClick = { onDeletePlan(plan.id) }) { Icon(Icons.Default.Delete, contentDescription = strings.deleteLesson, tint = MaterialTheme.colorScheme.error) }
+                                }
+                            }
+                            Text(plan.learningObjectives, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("UAE: ${plan.uaeConnection}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val pdf = PdfExportHelper.generateLessonPlanPdf(context, plan, unitLabel, state.settings.teacherName, isArabic)
+                                        pendingPdfFile = pdf
+                                        savePdfLauncher.launch("LessonPlan_${plan.id}.pdf")
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.size(4.dp))
+                                    Text(strings.exportPdf, maxLines = 1)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        val pdf = PdfExportHelper.generateLessonPlanPdf(context, plan, unitLabel, state.settings.teacherName, isArabic)
+                                        PdfExportHelper.printPdf(context, pdf, "LessonPlan_${plan.id}")
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.size(4.dp))
+                                    Text(strings.printPdf, maxLines = 1)
+                                }
+                                Button(
+                                    onClick = {
+                                        val pdf = PdfExportHelper.generateLessonPlanPdf(context, plan, unitLabel, state.settings.teacherName, isArabic)
+                                        PdfExportHelper.sharePdf(context, pdf)
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.size(4.dp))
+                                    Text(strings.sharePdf, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            2 -> TeacherRosterTab(
+                state = state,
+                isArabic = isArabic,
+                strings = strings,
+                onUpdateTeacherName = onUpdateTeacherName,
+                onNewStudent = {
+                    editingStudent = StudentProfileEntity(name = "", gradeSection = "Grade 10 - A")
+                },
+                onEditStudent = { editingStudent = it },
+                onSelectStudent = onSelectStudent,
+                onDeleteStudent = onDeleteStudent,
+                onOpenReportEditor = onOpenReportEditor
+            )
+
+            3 -> LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item {
+                    Button(
+                        onClick = {
+                            editingQuestion = QuizQuestionEntity(
+                                id = "q_custom_${UUID.randomUUID().toString().take(6)}",
+                                unitId = state.units.firstOrNull()?.id ?: "unit_1",
+                                questionType = "MCQ",
+                                questionEn = "",
+                                questionAr = "",
+                                optionsEn = "Choice 1|Choice 2|Choice 3|Choice 4",
+                                optionsAr = "خيار 1|خيار 2|خيار 3|خيار 4",
+                                correctAnswer = "0",
+                                explanationEn = "",
+                                explanationAr = "",
+                                isCustomByTeacher = true
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("teacher_add_question_btn")
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null)
+                        Spacer(Modifier.size(8.dp))
+                        Text(strings.addNewQuestion)
+                    }
+                }
+                items(state.quizQuestions, key = { it.id }) { q ->
+                    Card(
+                        shape = MaterialTheme.shapes.medium,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${q.questionType} • ${q.unitId}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = JetBrainsMonoFamily,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = if (isArabic) q.questionAr else q.questionEn,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Row {
+                                IconButton(onClick = { editingQuestion = q }) { Icon(Icons.Default.Edit, contentDescription = strings.editLesson) }
+                                IconButton(onClick = { onDeleteQuestion(q.id) }) { Icon(Icons.Default.Delete, contentDescription = strings.deleteLesson, tint = MaterialTheme.colorScheme.error) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    editingUnit?.let { u ->
+        UnitEditorDialog(u, isArabic, strings, { editingUnit = null }) { saved ->
+            onSaveUnit(saved)
+            editingUnit = null
+        }
+    }
+    editingLesson?.let { l ->
+        LessonEditorDialog(l, state.units, strings, { editingLesson = null }) { saved ->
+            onSaveLesson(saved)
+            editingLesson = null
+        }
+    }
+    editingPlan?.let { p ->
+        LessonPlanEditorDialog(p, state.units, isArabic, strings, { editingPlan = null }) { saved ->
+            onSavePlan(saved)
+            editingPlan = null
+        }
+    }
+    editingQuestion?.let { q ->
+        QuestionEditorDialog(q, state.units, isArabic, strings, { editingQuestion = null }) { saved ->
+            onSaveQuestion(saved)
+            editingQuestion = null
+        }
+    }
+    editingStudent?.let { s ->
+        StudentEditorDialog(s, isArabic, strings, { editingStudent = null }) { saved ->
+            onSaveStudent(saved)
+            editingStudent = null
+        }
+    }
+}
+
+@Composable
+private fun TeacherCourseTab(
+    units: List<UnitEntity>,
+    lessons: List<LessonEntity>,
+    isArabic: Boolean,
+    strings: AppStrings,
+    onNewUnit: () -> Unit,
+    onEditUnit: (UnitEntity) -> Unit,
+    onDeleteUnit: (String) -> Unit,
+    onSwapUnits: (UnitEntity, UnitEntity) -> Unit,
+    onNewLesson: () -> Unit,
+    onEditLesson: (LessonEntity) -> Unit,
+    onDeleteLesson: (String) -> Unit,
+    onSwapLessons: (LessonEntity, LessonEntity) -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onNewUnit,
+                    modifier = Modifier.weight(1f).testTag("teacher_add_unit_btn")
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(4.dp))
+                    Text(strings.addNewUnit)
+                }
+                Button(
+                    onClick = onNewLesson,
+                    modifier = Modifier.weight(1f).testTag("teacher_add_lesson_btn")
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(4.dp))
+                    Text(strings.addNewLesson)
+                }
+            }
+        }
+
+        itemsIndexed(units, key = { _, u -> u.id }) { idx, unit ->
+            Card(
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f))
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Unit ${unit.orderIndex} (${unit.formulaBadge})",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = JetBrainsMonoFamily,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = if (isArabic) unit.titleAr else unit.titleEn,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Row {
+                        IconButton(onClick = { if (idx > 0) onSwapUnits(unit, units[idx - 1]) }, enabled = idx > 0) {
+                            Icon(Icons.Default.ArrowUpward, contentDescription = "Move Up", modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(onClick = { if (idx < units.lastIndex) onSwapUnits(unit, units[idx + 1]) }, enabled = idx < units.lastIndex) {
+                            Icon(Icons.Default.ArrowDownward, contentDescription = "Move Down", modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(onClick = { onEditUnit(unit) }) {
+                            Icon(Icons.Default.Edit, contentDescription = strings.editLesson, modifier = Modifier.size(18.dp))
+                        }
+                        if (units.size > 1) {
+                            IconButton(onClick = { onDeleteUnit(unit.id) }) {
+                                Icon(Icons.Default.Delete, contentDescription = strings.deleteLesson, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        items(lessons, key = { it.id }) { lesson ->
+            val sameUnitLessons = lessons.filter { it.unitId == lesson.unitId }
+            val posInUnit = sameUnitLessons.indexOfFirst { it.id == lesson.id }
+            val canMoveUp = posInUnit > 0
+            val canMoveDown = posInUnit in 0 until sameUnitLessons.lastIndex
+            Card(
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "U${lesson.unitOrder}.${lesson.lessonOrder} • ${if (isArabic) lesson.titleAr else lesson.titleEn}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (isArabic) lesson.summaryAr else lesson.summaryEn,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Row {
+                        IconButton(
+                            onClick = { if (canMoveUp) onSwapLessons(lesson, sameUnitLessons[posInUnit - 1]) },
+                            enabled = canMoveUp
+                        ) {
+                            Icon(Icons.Default.ArrowUpward, contentDescription = "Up", modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(
+                            onClick = { if (canMoveDown) onSwapLessons(lesson, sameUnitLessons[posInUnit + 1]) },
+                            enabled = canMoveDown
+                        ) {
+                            Icon(Icons.Default.ArrowDownward, contentDescription = "Down", modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(onClick = { onEditLesson(lesson) }, modifier = Modifier.testTag("teacher_edit_${lesson.id}")) {
+                            Icon(Icons.Default.Edit, contentDescription = strings.editLesson, modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(onClick = { onDeleteLesson(lesson.id) }, modifier = Modifier.testTag("teacher_delete_${lesson.id}")) {
+                            Icon(Icons.Default.Delete, contentDescription = strings.deleteLesson, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TeacherRosterTab(
+    state: ChemUiState,
+    isArabic: Boolean,
+    strings: AppStrings,
+    onUpdateTeacherName: (String) -> Unit,
+    onNewStudent: () -> Unit,
+    onEditStudent: (StudentProfileEntity) -> Unit,
+    onSelectStudent: (StudentProfileEntity) -> Unit,
+    onDeleteStudent: (Long) -> Unit,
+    onOpenReportEditor: (LabReportEntity) -> Unit
+) {
+    var teacherInput by remember(state.settings.teacherName) { mutableStateOf(state.settings.teacherName) }
+    val context = LocalContext.current
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Surface(color = ChemAmber.copy(alpha = 0.16f), shape = MaterialTheme.shapes.medium) {
+                Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.CloudOff, contentDescription = null, tint = ChemAmber)
+                    Text(
+                        text = if (isArabic) "سجل الصف والنتائج محفوظ على هذا الجهاز فقط ولا يُزامن مع أجهزة أخرى دون إنترنت."
+                        else "Local-only class roster & progress stored on this device — not shared across devices.",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+        }
+        item {
+            OutlinedTextField(
+                value = teacherInput,
+                onValueChange = {
+                    teacherInput = it
+                    onUpdateTeacherName(it)
+                },
+                label = { Text(strings.teacherNameLabel) },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.size(8.dp))
+            Button(onClick = onNewStudent, modifier = Modifier.fillMaxWidth().testTag("teacher_add_student_btn")) {
+                Icon(Icons.Default.PersonAdd, contentDescription = null)
+                Spacer(Modifier.size(8.dp))
+                Text(strings.addNewStudent)
+            }
+        }
+        items(state.students, key = { it.id }) { st ->
+            Card(
+                modifier = Modifier.fillMaxWidth().clickable { onSelectStudent(st) },
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(
+                    containerColor = if (st.isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                    else MaterialTheme.colorScheme.surface
+                )
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (st.isSelected) Icon(Icons.Default.CheckCircle, contentDescription = null, tint = ChemEmerald, modifier = Modifier.size(16.dp))
+                            Text(st.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        }
+                        Text("${st.gradeSection} • ${st.localNotes}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Row {
+                        IconButton(onClick = { onEditStudent(st) }) { Icon(Icons.Default.Edit, contentDescription = strings.editLesson) }
+                        if (state.students.size > 1) {
+                            IconButton(onClick = { onDeleteStudent(st.id) }) { Icon(Icons.Default.Delete, contentDescription = strings.deleteLesson, tint = MaterialTheme.colorScheme.error) }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Text(
+                text = if (isArabic) "تقارير المختبر المحفوظة (${state.labReports.size})" else "Saved Local Lab Reports (${state.labReports.size})",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        items(state.labReports, key = { "rep_${it.id}" }) { report ->
+            Card(
+                shape = MaterialTheme.shapes.small,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(report.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text("${report.studentName} • ${report.dateText}", style = MaterialTheme.typography.labelSmall)
+                    }
+                    Row {
+                        IconButton(onClick = { onOpenReportEditor(report) }) { Icon(Icons.Default.Edit, contentDescription = strings.editReport) }
+                        IconButton(onClick = {
+                            val pdf = PdfExportHelper.generateLabReportPdf(context, report, isArabic)
+                            PdfExportHelper.sharePdf(context, pdf)
+                        }) { Icon(Icons.Default.Share, contentDescription = strings.sharePdf) }
+                    }
+                }
+            }
+        }
+    }
+}

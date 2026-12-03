@@ -1,0 +1,176 @@
+package com.example.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface UnitDao {
+    @Query("SELECT * FROM units ORDER BY orderIndex ASC")
+    fun observeAllUnits(): Flow<List<UnitEntity>>
+
+    @Query("SELECT COUNT(*) FROM units")
+    suspend fun countUnits(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(units: List<UnitEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertUnit(unit: UnitEntity)
+
+    @Query("DELETE FROM units WHERE id = :id")
+    suspend fun deleteUnitById(id: String)
+
+    @Query("DELETE FROM units")
+    suspend fun clearAll()
+}
+
+@Dao
+interface LessonDao {
+    @Query("SELECT * FROM lessons ORDER BY unitOrder ASC, lessonOrder ASC")
+    fun observeAllLessons(): Flow<List<LessonEntity>>
+
+    @Query("SELECT COUNT(*) FROM lessons")
+    suspend fun countLessons(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(lessons: List<LessonEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLesson(lesson: LessonEntity)
+
+    @Update
+    suspend fun updateLesson(lesson: LessonEntity)
+
+    @Query("DELETE FROM lessons WHERE id = :id")
+    suspend fun deleteLessonById(id: String)
+
+    @Query("DELETE FROM lessons")
+    suspend fun clearAll()
+}
+
+@Dao
+interface LessonPlanDao {
+    @Query("SELECT * FROM lesson_plans ORDER BY updatedAt DESC")
+    fun observeAllPlans(): Flow<List<LessonPlanEntity>>
+
+    @Query("SELECT COUNT(*) FROM lesson_plans")
+    suspend fun countPlans(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPlan(plan: LessonPlanEntity): Long
+
+    @Query("DELETE FROM lesson_plans WHERE id = :id")
+    suspend fun deletePlanById(id: Long)
+
+    @Query("DELETE FROM lesson_plans")
+    suspend fun clearAll()
+}
+
+@Dao
+interface QuizQuestionDao {
+    @Query("SELECT * FROM quiz_questions")
+    fun observeAllQuestions(): Flow<List<QuizQuestionEntity>>
+
+    @Query("SELECT COUNT(*) FROM quiz_questions")
+    suspend fun countQuestions(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(questions: List<QuizQuestionEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertQuestion(question: QuizQuestionEntity)
+
+    @Query("DELETE FROM quiz_questions WHERE id = :id")
+    suspend fun deleteQuestionById(id: String)
+
+    @Query("DELETE FROM quiz_questions")
+    suspend fun clearAll()
+}
+
+@Dao
+interface QuizAttemptDao {
+    @Query("SELECT * FROM quiz_attempts ORDER BY timestamp DESC")
+    fun observeAllAttempts(): Flow<List<QuizAttemptEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAttempt(attempt: QuizAttemptEntity): Long
+
+    @Query("DELETE FROM quiz_attempts")
+    suspend fun clearAll()
+}
+
+@Dao
+interface LabReportDao {
+    @Query("SELECT * FROM lab_reports ORDER BY updatedAt DESC")
+    fun observeAllReports(): Flow<List<LabReportEntity>>
+
+    @Query("SELECT COUNT(*) FROM lab_reports")
+    suspend fun countReports(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertReport(report: LabReportEntity): Long
+
+    @Query("DELETE FROM lab_reports WHERE id = :id")
+    suspend fun deleteReportById(id: Long)
+
+    @Query("DELETE FROM lab_reports")
+    suspend fun clearAll()
+}
+
+@Dao
+interface VirtualLabDao {
+    @Query("SELECT * FROM virtual_lab_progress")
+    fun observeAllLabs(): Flow<List<VirtualLabProgressEntity>>
+
+    @Query("SELECT * FROM virtual_lab_progress WHERE id = :id LIMIT 1")
+    suspend fun getLabById(id: String): VirtualLabProgressEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLabProgress(progress: VirtualLabProgressEntity)
+
+    @Query("DELETE FROM virtual_lab_progress")
+    suspend fun clearAll()
+}
+
+@Dao
+interface StudentProfileDao {
+    @Query("SELECT * FROM student_profiles ORDER BY id ASC")
+    fun observeAllStudents(): Flow<List<StudentProfileEntity>>
+
+    @Query("SELECT COUNT(*) FROM student_profiles")
+    suspend fun countStudents(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertStudent(student: StudentProfileEntity): Long
+
+    @Query("UPDATE student_profiles SET isSelected = (id = :selectedId)")
+    suspend fun setSelectedStudent(selectedId: Long)
+
+    @Query("DELETE FROM student_profiles WHERE id = :id")
+    suspend fun deleteStudentById(id: Long)
+
+    @Query("DELETE FROM student_profiles")
+    suspend fun clearAll()
+}
+
+@Dao
+interface LocalChatDao {
+    @Query("SELECT * FROM local_chat_messages ORDER BY timestamp ASC")
+    fun observeMessages(): Flow<List<LocalChatMessageEntity>>
+
+    @Query("SELECT COUNT(*) FROM local_chat_messages")
+    suspend fun countMessages(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMessage(msg: LocalChatMessageEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(msgs: List<LocalChatMessageEntity>)
+
+    @Query("DELETE FROM local_chat_messages")
+    suspend fun clearAll()
+}

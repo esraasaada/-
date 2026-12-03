@@ -1,0 +1,448 @@
+package com.example.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.audio.ChemAudioEngine
+import com.example.audio.VoiceDataStatus
+import com.example.data.local.ChemDatabase
+import com.example.data.local.LabReportEntity
+import com.example.data.local.LessonEntity
+import com.example.data.local.LessonPlanEntity
+import com.example.data.local.LocalChatMessageEntity
+import com.example.data.local.QuizAttemptEntity
+import com.example.data.local.QuizQuestionEntity
+import com.example.data.local.StudentProfileEntity
+import com.example.data.local.UnitEntity
+import com.example.data.local.VirtualLabProgressEntity
+import com.example.data.preferences.SettingsStore
+import com.example.data.preferences.UserSettings
+import com.example.data.preferences.VoiceLanguagePref
+import com.example.data.repository.ChemRepository
+import com.example.domain.model.AchievementBadge
+import com.example.domain.model.CloudSyncGateway
+import com.example.domain.model.UnconfiguredCloudSyncGateway
+import com.example.utils.NetworkStatusHelper
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+data class ChemUiState(
+    val settings: UserSettings = UserSettings(),
+    val units: List<UnitEntity> = emptyList(),
+    val lessons: List<LessonEntity> = emptyList(),
+    val lessonPlans: List<LessonPlanEntity> = emptyList(),
+    val quizQuestions: List<QuizQuestionEntity> = emptyList(),
+    val quizAttempts: List<QuizAttemptEntity> = emptyList(),
+    val labReports: List<LabReportEntity> = emptyList(),
+    val virtualLabs: List<VirtualLabProgressEntity> = emptyList(),
+    val students: List<StudentProfileEntity> = emptyList(),
+    val chatMessages: List<LocalChatMessageEntity> = emptyList(),
+    val isSpeaking: Boolean = false,
+    val isAudioPaused: Boolean = false,
+    val englishVoiceStatus: VoiceDataStatus = VoiceDataStatus.CHECKING,
+    val arabicVoiceStatus: VoiceDataStatus = VoiceDataStatus.CHECKING,
+    val missingArabicVoiceAlert: Boolean = false,
+    val isOnline: Boolean = false,
+    val selectedUnitFilter: String = "all",
+    val activeReportDraft: LabReportEntity? = null
+) {
+    val vinegarLab: VirtualLabProgressEntity
+        get() = virtualLabs.find { it.id == "vinegar_baking_soda" }
+            ?: VirtualLabProgressEntity(id = "vinegar_baking_soda")
+
+    val indicatorLab: VirtualLabProgressEntity
+        get() = virtualLabs.find { it.id == "indicators_dissolving" }
+            ?: VirtualLabProgressEntity(id = "indicators_dissolving", paramA = 100, paramB = 0)
+
+    val completedLabsCount: Int
+        get() = virtualLabs.count { it.isCompleted }
+
+    val completedLessonsCount: Int get() = lessons.count { it.isCompleted }
+    val totalLessonsCount: Int get() = lessons.size.coerceAtLeast(1)
+
+    val bestQuizPercent: Int
+        get() = quizAttempts.maxOfOrNull {
+            if (it.totalQuestions == 0) 0 else (it.score * 100) / it.totalQuestions
+        } ?: 0
+
+    val activeStudent: StudentProfileEntity?
+        get() = students.find { it.isSelected } ?: students.firstOrNull()
+
+    val xpPoints: Int
+        get() {
+            val lessonXp = completedLessonsCount * 50
+            val actXp = lessons.count { it.activityCompleted } * 25
+            val labXp = completedLabsCount * 100
+            val quizXp = quizAttempts.sumOf { it.score * 20 }
+            val reportXp = labReports.size * 60
+            return lessonXp + actXp + labXp + quizXp + reportXp + (activeStudent?.xpBonus ?: 0)
+        }
+
+    val explorerLevel: Int
+        get() = (xpPoints / 200) + 1
+
+    val overallProgress: Float
+        get() {
+            val lessonScore = completedLessonsCount.toFloat() / totalLessonsCount
+            val labScore = completedLabsCount.toFloat() / 2f
+            val quizScore = if (quizAttempts.isNotEmpty()) 1f else 0f
+            val reportScore = if (labReports.isNotEmpty()) 1f else 0f
+            return ((lessonScore * 0.50f) + (labScore * 0.25f) + (quizScore * 0.15f) + (reportScore * 0.10f))
+                .coerceIn(0f, 1f)
+        }
+
+    val badges: List<AchievementBadge>
+        get() {
+            val safetyDone = virtualLabs.any { it.safetyAcknowledged }
+            val planDone = virtualLabs.any {
+                it.studentObjective.isNotBlank() &&
+                    it.selectedMaterials.isNotBlank() &&
+                    it.independentVar.isNotBlank()
+            }
+            return listOf(
+                AchievementBadge(
+                    id = "investigation_planner",
+                    titleEn = "Investigation Planner",
+                    titleAr = "مخطط التجارب",
+                    descriptionEn = "Design an experiment with your own objective, materials, and variables.",
+                    descriptionAr = "صمّم تجربة علمية بتحديد الهدف والمواد والمتغيرات بنفسك.",
+                    isUnlocked = planDone,
+                    progressLabel = if (planDone) "1/1" else "0/1"
+                ),
+                AchievementBadge(
+                    id = "lab_explorer",
+                    titleEn = "Lab Explorer",
+                    titleAr = "مستكشف المختبر",
+                    descriptionEn = "Complete at least one interactive virtual chemistry lab.",
+                    descriptionAr = "أكمل تجربة مختبر افتراضي تفاعلية واحدة على الأقل.",
+                    isUnlocked = completedLabsCount >= 1,
+                    progressLabel = "$completedLabsCount/2"
+                ),
+                AchievementBadge(
+                    id = "safety_champion",
+                    titleEn = "Safety Champion",
+                    titleAr = "بطل السلامة",
+                    descriptionEn = "Review and acknowledge virtual lab safety rules.",
+                    descriptionAr = "اقرأ ووافق على قواعد السلامة المخبرية.",
+                    isUnlocked = safetyDone,
+                    progressLabel = if (safetyDone) "1/1" else "0/1"
+                ),
+                AchievementBadge(
+                    id = "reaction_expert",
+                    titleEn = "Reaction Expert",
+                    titleAr = "خبير التفاعلات",
+                    descriptionEn = "Score 80% or higher on a Grade 10 chemistry quiz.",
+                    descriptionAr = "احصل على 80% فأكثر في اختبار الكيمياء.",
+                    isUnlocked = bestQuizPercent >= 80,
+                    progressLabel = "$bestQuizPercent%"
+                ),
+                AchievementBadge(
+                    id = "unit_star",
+                    titleEn = "Unit Star",
+                    titleAr = "نجم الوحدة",
+                    descriptionEn = "Complete 3 or more chemistry lessons.",
+                    descriptionAr = "أكمل 3 دروس كيمياء أو أكثر.",
+                    isUnlocked = completedLessonsCount >= 3,
+                    progressLabel = "${completedLessonsCount.coerceAtMost(3)}/3"
+                ),
+                AchievementBadge(
+                    id = "report_author",
+                    titleEn = "Lab Chronicler",
+                    titleAr = "موثق التقارير",
+                    descriptionEn = "Save a local scientific lab report.",
+                    descriptionAr = "احفظ تقرير تجربة علمي محلياً.",
+                    isUnlocked = labReports.isNotEmpty(),
+                    progressLabel = "${labReports.size}/1"
+                )
+            )
+        }
+}
+
+class ChemViewModel(application: Application) : AndroidViewModel(application) {
+    private val db = ChemDatabase.getInstance(application)
+    private val repository = ChemRepository(db)
+    private val settingsStore = SettingsStore(application)
+    val audioEngine = ChemAudioEngine(application)
+    val cloudGateway: CloudSyncGateway = UnconfiguredCloudSyncGateway()
+
+    private val selectedUnitFilter = MutableStateFlow("all")
+    private val activeReportDraft = MutableStateFlow<LabReportEntity?>(null)
+    private val isOnline = MutableStateFlow(NetworkStatusHelper.isInternetAvailable(application))
+
+    private val coreCourseFlow = combine(
+        settingsStore.settings,
+        repository.units,
+        repository.lessons,
+        repository.lessonPlans,
+        repository.quizQuestions
+    ) { settings, units, lessons, plans, questions ->
+        CoreCourseBundle(settings, units, lessons, plans, questions)
+    }
+
+    private val activityFlow = combine(
+        repository.quizAttempts,
+        repository.labReports,
+        repository.virtualLabs,
+        repository.students,
+        repository.chatMessages
+    ) { attempts, reports, labs, students, messages ->
+        ActivityBundle(attempts, reports, labs, students, messages)
+    }
+
+    private val audioPlaybackFlow = combine(
+        audioEngine.isSpeaking,
+        audioEngine.isPaused,
+        audioEngine.englishVoiceStatus,
+        audioEngine.arabicVoiceStatus,
+        audioEngine.missingArabicAlert
+    ) { speaking, paused, enStatus, arStatus, missingAr ->
+        AudioPlaybackBundle(speaking, paused, enStatus, arStatus, missingAr)
+    }
+
+    private val audioStateFlow = combine(
+        audioPlaybackFlow,
+        selectedUnitFilter,
+        activeReportDraft,
+        isOnline
+    ) { playback, filter, draft, online ->
+        AudioUiBundle(playback, filter, draft, online)
+    }
+
+    val uiState: StateFlow<ChemUiState> = combine(
+        coreCourseFlow,
+        activityFlow,
+        audioStateFlow
+    ) { core, act, audio ->
+        val s = core.settings
+        audioEngine.updateAudioConfig(
+            musicMuted = s.musicMuted,
+            musicVolume = s.musicVolume,
+            voiceMuted = s.voiceMuted,
+            voiceVolume = s.voiceVolume,
+            sfxMuted = s.sfxMuted,
+            sfxVolume = s.sfxVolume
+        )
+        ChemUiState(
+            settings = s,
+            units = core.units,
+            lessons = core.lessons,
+            lessonPlans = core.plans,
+            quizQuestions = core.questions,
+            quizAttempts = act.attempts,
+            labReports = act.reports,
+            virtualLabs = act.labs,
+            students = act.students,
+            chatMessages = act.messages,
+            isSpeaking = audio.playback.speaking,
+            isAudioPaused = audio.playback.paused,
+            englishVoiceStatus = audio.playback.enStatus,
+            arabicVoiceStatus = audio.playback.arStatus,
+            missingArabicVoiceAlert = audio.playback.missingAr,
+            isOnline = audio.online,
+            selectedUnitFilter = audio.filter,
+            activeReportDraft = audio.draft
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = ChemUiState()
+    )
+
+    init {
+        viewModelScope.launch { repository.ensureSeeded() }
+    }
+
+    fun onAppForegroundChanged(inForeground: Boolean) {
+        audioEngine.onAppForegroundChanged(inForeground)
+        if (inForeground) audioEngine.refreshVoiceAvailability()
+    }
+
+    fun refreshConnectivity() {
+        isOnline.value = NetworkStatusHelper.isInternetAvailable(getApplication())
+    }
+
+    // Settings
+    fun completeOnboarding(asTeacher: Boolean) = viewModelScope.launch {
+        settingsStore.setTeacherMode(asTeacher)
+        settingsStore.setOnboardingDone(true)
+    }
+
+    fun reopenOnboarding() = viewModelScope.launch { settingsStore.setOnboardingDone(false) }
+    fun toggleLanguage() = viewModelScope.launch { settingsStore.toggleLanguage() }
+    fun setDarkMode(enabled: Boolean) = viewModelScope.launch { settingsStore.setDarkMode(enabled) }
+    fun setTeacherMode(enabled: Boolean) = viewModelScope.launch { settingsStore.setTeacherMode(enabled) }
+    fun setStudentName(name: String) = viewModelScope.launch { settingsStore.setStudentName(name) }
+    fun setTeacherName(name: String) = viewModelScope.launch { settingsStore.setTeacherName(name) }
+    fun setMusicMuted(muted: Boolean) = viewModelScope.launch { settingsStore.setMusicMuted(muted) }
+    fun setMusicVolume(v: Float) = viewModelScope.launch { settingsStore.setMusicVolume(v) }
+    fun setVoiceMuted(muted: Boolean) = viewModelScope.launch { settingsStore.setVoiceMuted(muted) }
+    fun setVoiceVolume(v: Float) = viewModelScope.launch { settingsStore.setVoiceVolume(v) }
+    fun setVoiceLanguage(pref: VoiceLanguagePref) = viewModelScope.launch { settingsStore.setVoiceLanguage(pref) }
+    fun setSpeechRate(rate: Float) = viewModelScope.launch { settingsStore.setSpeechRate(rate) }
+    fun setSfxMuted(muted: Boolean) = viewModelScope.launch { settingsStore.setSfxMuted(muted) }
+    fun setSfxVolume(v: Float) = viewModelScope.launch { settingsStore.setSfxVolume(v) }
+    fun setConfettiEnabled(enabled: Boolean) = viewModelScope.launch { settingsStore.setConfettiEnabled(enabled) }
+    fun setAnimationsEnabled(enabled: Boolean) = viewModelScope.launch { settingsStore.setAnimationsEnabled(enabled) }
+    fun setQuizDuration(sec: Int) = viewModelScope.launch { settingsStore.setQuizDuration(sec) }
+    fun setPerQuestionTimer(sec: Int) = viewModelScope.launch { settingsStore.setPerQuestionTimer(sec) }
+
+    fun resetAllLocalData() = viewModelScope.launch {
+        audioEngine.stopSpeaking()
+        settingsStore.resetAll()
+        repository.resetAllData()
+    }
+
+    fun setUnitFilter(unitId: String) {
+        selectedUnitFilter.value = unitId
+    }
+
+    // Course CRUD
+    fun saveUnit(unit: UnitEntity) = viewModelScope.launch { repository.upsertUnit(unit) }
+    fun deleteUnit(id: String) = viewModelScope.launch { repository.deleteUnit(id) }
+    fun swapUnitOrder(a: UnitEntity, b: UnitEntity) = viewModelScope.launch { repository.swapUnitOrder(a, b) }
+
+    fun toggleLessonCompletion(lesson: LessonEntity) = viewModelScope.launch { repository.toggleLessonCompletion(lesson) }
+    fun completeLessonActivity(lesson: LessonEntity) = viewModelScope.launch { repository.markLessonActivityCompleted(lesson) }
+    fun saveLesson(lesson: LessonEntity) = viewModelScope.launch { repository.upsertLesson(lesson) }
+    fun swapLessonOrder(a: LessonEntity, b: LessonEntity) = viewModelScope.launch { repository.swapLessonOrder(a, b) }
+    fun deleteLesson(id: String) = viewModelScope.launch { repository.deleteLesson(id) }
+
+    // Lesson Plans CRUD
+    fun saveLessonPlan(plan: LessonPlanEntity) = viewModelScope.launch { repository.upsertLessonPlan(plan) }
+    fun deleteLessonPlan(id: Long) = viewModelScope.launch { repository.deleteLessonPlan(id) }
+
+    // Quiz Bank & Attempts
+    fun saveQuizQuestion(q: QuizQuestionEntity) = viewModelScope.launch { repository.upsertQuizQuestion(q) }
+    fun deleteQuizQuestion(id: String) = viewModelScope.launch { repository.deleteQuizQuestion(id) }
+    fun recordQuizAttempt(
+        unitId: String,
+        unitTitleEn: String,
+        unitTitleAr: String,
+        modeLabel: String,
+        score: Int,
+        totalQuestions: Int,
+        configuredSeconds: Int,
+        elapsedSeconds: Int,
+        autoSubmitted: Boolean
+    ) = viewModelScope.launch {
+        repository.recordQuizAttempt(
+            QuizAttemptEntity(
+                unitId = unitId,
+                unitTitleEn = unitTitleEn,
+                unitTitleAr = unitTitleAr,
+                modeLabel = modeLabel,
+                score = score,
+                totalQuestions = totalQuestions,
+                configuredSeconds = configuredSeconds,
+                elapsedSeconds = elapsedSeconds,
+                autoSubmitted = autoSubmitted
+            )
+        )
+    }
+
+    // Virtual Labs
+    fun updateVirtualLab(
+        labId: String,
+        transform: (VirtualLabProgressEntity) -> VirtualLabProgressEntity
+    ) = viewModelScope.launch {
+        repository.updateVirtualLabProgress(labId, transform)
+    }
+
+    // Lab Reports
+    fun setReportDraft(report: LabReportEntity?) {
+        activeReportDraft.value = report
+    }
+
+    fun saveLabReport(report: LabReportEntity, onSaved: (Long) -> Unit = {}) = viewModelScope.launch {
+        val id = repository.saveLabReport(report)
+        activeReportDraft.value = null
+        onSaved(id)
+    }
+
+    fun deleteLabReport(id: Long) = viewModelScope.launch { repository.deleteLabReport(id) }
+
+    // Student Roster
+    fun saveStudent(student: StudentProfileEntity) = viewModelScope.launch { repository.upsertStudent(student) }
+    fun selectStudent(student: StudentProfileEntity) = viewModelScope.launch {
+        repository.selectStudent(student.id)
+        settingsStore.setStudentName(student.name)
+    }
+    fun deleteStudent(id: Long) = viewModelScope.launch { repository.deleteStudent(id) }
+
+    // Local Chat
+    fun sendChatMessage(text: String) = viewModelScope.launch {
+        val s = uiState.value.settings
+        val role = if (s.isTeacherMode) "TEACHER" else "STUDENT"
+        val sender = if (s.isTeacherMode) s.teacherName else s.studentName
+        repository.sendLocalMessage(sender, role, text)
+    }
+
+    // Audio
+    fun speakText(text: String) {
+        val s = uiState.value.settings
+        audioEngine.speak(text, s.language.isRtl, s.voiceLanguage, s.speechRate, s.voiceVolume)
+    }
+
+    fun previewEnglishVoice() {
+        val s = uiState.value.settings
+        audioEngine.previewEnglishVoice(s.speechRate, s.voiceVolume)
+    }
+
+    fun previewArabicVoice() {
+        val s = uiState.value.settings
+        audioEngine.previewArabicVoice(s.speechRate, s.voiceVolume)
+    }
+
+    fun dismissMissingArabicAlert() = audioEngine.dismissMissingArabicAlert()
+    fun pauseOrResumeAudio() = audioEngine.pauseOrResumeSpeaking()
+    fun replayAudio() = audioEngine.replayLast()
+    fun stopAudio() = audioEngine.stopSpeaking()
+
+    fun playFeedback(isPositive: Boolean) {
+        val s = uiState.value.settings
+        audioEngine.playSfx(isPositive)
+        audioEngine.speakEncouragement(isPositive, s.language.isRtl, s.voiceLanguage, s.speechRate, s.voiceVolume)
+    }
+
+    fun playSfxOnly(isPositive: Boolean) = audioEngine.playSfx(isPositive)
+
+    override fun onCleared() {
+        super.onCleared()
+        audioEngine.release()
+    }
+}
+
+private data class CoreCourseBundle(
+    val settings: UserSettings,
+    val units: List<UnitEntity>,
+    val lessons: List<LessonEntity>,
+    val plans: List<LessonPlanEntity>,
+    val questions: List<QuizQuestionEntity>
+)
+
+private data class ActivityBundle(
+    val attempts: List<QuizAttemptEntity>,
+    val reports: List<LabReportEntity>,
+    val labs: List<VirtualLabProgressEntity>,
+    val students: List<StudentProfileEntity>,
+    val messages: List<LocalChatMessageEntity>
+)
+
+private data class AudioPlaybackBundle(
+    val speaking: Boolean,
+    val paused: Boolean,
+    val enStatus: VoiceDataStatus,
+    val arStatus: VoiceDataStatus,
+    val missingAr: Boolean
+)
+
+private data class AudioUiBundle(
+    val playback: AudioPlaybackBundle,
+    val filter: String,
+    val draft: LabReportEntity?,
+    val online: Boolean
+)
