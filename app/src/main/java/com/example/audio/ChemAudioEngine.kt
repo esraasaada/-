@@ -53,6 +53,7 @@ class ChemAudioEngine(context: Context) {
     private val _arabicVoiceStatus = MutableStateFlow(VoiceDataStatus.CHECKING)
     val arabicVoiceStatus: StateFlow<VoiceDataStatus> = _arabicVoiceStatus.asStateFlow()
 
+    // Kept passive for Settings inspection only; never triggers intrusive dialogs during reading
     private val _missingArabicAlert = MutableStateFlow(false)
     val missingArabicAlert: StateFlow<Boolean> = _missingArabicAlert.asStateFlow()
 
@@ -134,7 +135,7 @@ class ChemAudioEngine(context: Context) {
         return VoiceDataStatus.MISSING_DATA
     }
 
-    private fun selectBestVoice(engine: TextToSpeech, langCode: String): Voice? {
+    private fun selectBestMaleVoice(engine: TextToSpeech, langCode: String): Voice? {
         val voices = runCatching { engine.voices }.getOrNull().orEmpty()
             .filter {
                 it.locale.language.equals(langCode, ignoreCase = true) &&
@@ -143,10 +144,12 @@ class ChemAudioEngine(context: Context) {
         if (voices.isEmpty()) return null
 
         val preferredRegions = if (langCode == "ar") listOf("SA", "AE", "EG", "XA", "") else listOf("US", "GB", "AU", "")
+        val maleHints = listOf("-iom-", "-iod-", "-tpd-", "-tpf-", "male", "man", "ahmad", "tarik", "majed")
         return voices.maxByOrNull { voice ->
             var score = 0
-            // Strongly prefer offline voices so core narration works without internet
             if (!voice.isNetworkConnectionRequired) score += 2000
+            val nameLower = voice.name.lowercase()
+            if (maleHints.any { it in nameLower }) score += 350
             score += when (voice.quality) {
                 Voice.QUALITY_VERY_HIGH -> 500
                 Voice.QUALITY_HIGH -> 400
@@ -191,6 +194,7 @@ class ChemAudioEngine(context: Context) {
         isForegrounded = inForeground
         if (!inForeground) {
             stopAmbientMusic()
+            stopSpeaking()
         } else {
             syncAmbientMusicState()
         }
@@ -212,9 +216,12 @@ class ChemAudioEngine(context: Context) {
         speechRate: Float,
         voiceVolume: Float
     ) {
-        if (voiceMuted || voiceVolume <= 0.01f || isDeviceSilent()) return
+        if (voiceMuted || voiceVolume <= 0.01f || isDeviceSilent() || text.isBlank()) return
         val engine = tts ?: return
         if (!_isTtsReady.value) return
+
+        // Guarantee single-channel non-overlapping playback
+        engine.stop()
 
         val useArabic = when (voiceLanguagePref) {
             VoiceLanguagePref.ARABIC -> true
@@ -223,7 +230,7 @@ class ChemAudioEngine(context: Context) {
         }
 
         val targetLang = if (useArabic) "ar" else "en"
-        val bestVoice = selectBestVoice(engine, targetLang)
+        val bestVoice = selectBestMaleVoice(engine, targetLang)
         val availability = if (bestVoice != null) {
             engine.voice = bestVoice
             TextToSpeech.LANG_AVAILABLE
@@ -234,20 +241,10 @@ class ChemAudioEngine(context: Context) {
         val statusNow = evaluateLanguageStatus(engine, targetLang)
         if (useArabic) _arabicVoiceStatus.value = statusNow else _englishVoiceStatus.value = statusNow
 
-        // Never silently switch to English when Arabic speech data is missing!
-        if (useArabic && (availability == TextToSpeech.LANG_MISSING_DATA ||
-                availability == TextToSpeech.LANG_NOT_SUPPORTED ||
-                statusNow == VoiceDataStatus.MISSING_DATA)
-        ) {
-            engine.stop()
-            _isSpeaking.value = false
-            _isPaused.value = false
-            _missingArabicAlert.value = true
-            return
-        }
-
-        if (!useArabic && (availability == TextToSpeech.LANG_MISSING_DATA ||
-                availability == TextToSpeech.LANG_NOT_SUPPORTED)
+        // Do NOT show intrusive popups during active reading; silently skip if completely unavailable
+        if (availability == TextToSpeech.LANG_MISSING_DATA ||
+            availability == TextToSpeech.LANG_NOT_SUPPORTED ||
+            statusNow == VoiceDataStatus.MISSING_DATA
         ) {
             _isSpeaking.value = false
             _isPaused.value = false
@@ -260,8 +257,8 @@ class ChemAudioEngine(context: Context) {
         lastRate = speechRate.coerceIn(0.65f, 1.35f)
         lastVoiceVol = voiceVolume.coerceIn(0f, 1f)
 
-        // Normal natural pitch (1.0f) and calm teacher pacing
-        engine.setPitch(1.0f)
+        // Slightly lower male teacher resonance (0.93f) for calm, clear instructional clarity
+        engine.setPitch(0.93f)
         engine.setSpeechRate(lastRate)
         val params = Bundle().apply {
             putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, lastVoiceVol)
@@ -272,12 +269,12 @@ class ChemAudioEngine(context: Context) {
     }
 
     fun previewEnglishVoice(speechRate: Float, voiceVolume: Float) {
-        val sample = "Welcome to Chemistry Universe. Let's explore atoms, reactions, and safe laboratory science together, step by step."
+        val sample = "Welcome to Chemistry Universe with Teacher Omar. Let's explore atoms, titration, and reactions together!"
         speak(sample, uiArabic = false, voiceLanguagePref = VoiceLanguagePref.ENGLISH, speechRate = speechRate, voiceVolume = voiceVolume)
     }
 
     fun previewArabicVoice(speechRate: Float, voiceVolume: Float) {
-        val sample = "مَرْحَباً بِكُمْ فِي عَالَمِ الكِيمْيَاءِ، هَيَّا نَسْتَكْشِفُ مَعاً الذَّرَّاتِ وَالتَّفَاعُلَاتِ الكِيمْيَائِيَّةَ بِهُدُوءٍ وَوُضُوحٍ."
+        val sample = "مَرْحَباً بِكُمْ فِي عَالَمِ الكِيمْيَاءِ مَعَ المُعَلِّمِ عُمَر، هَيَّا نَسْتَكْشِفُ مَعاً التَّفَاعُلَاتِ الكِيمْيَائِيَّةَ بِهُدُوءٍ وَوُضُوحٍ."
         speak(sample, uiArabic = true, voiceLanguagePref = VoiceLanguagePref.ARABIC, speechRate = speechRate, voiceVolume = voiceVolume)
     }
 
@@ -312,20 +309,20 @@ class ChemAudioEngine(context: Context) {
         val phrase = if (isPositive) {
             if (useArabic) {
                 listOf(
-                    "أَحْسَنْتَ، بَارَكَ اللَّهُ فِيكَ!",
-                    "إِجَابَةٌ رَائِعَةٌ، وَاصِلِ التَّقَدُّمَ!"
+                    "أَحْسَنْتَ يَا بَطَلُ، إِجَابَةٌ عِلْمِيَّةٌ دَقِيقَةٌ!",
+                    "مُمْتَازٌ! وَاصِلْ رِحْلَةَ الكِيمْيَاءِ بِهَذَا التَّمَيُّزِ!"
                 ).random()
             } else {
                 listOf(
-                    "Excellent! Well done!",
-                    "Great answer! Keep going!"
+                    "Outstanding scientific thinking! Well done!",
+                    "Excellent work! Keep exploring Chemistry Universe!"
                 ).random()
             }
         } else {
             if (useArabic) {
-                "مُحَاوَلَةٌ جَيِّدَةٌ، اقْرَأِ السُّؤَالَ مَرَّةً أُخْرَى وَحَاوِلْ مِنْ جَدِيدٍ."
+                "مُحَاوَلَةٌ جَيِّدَةٌ، رَاجِعِ التَّلْمِيحَ وَحَاوِلْ مَرَّةً أُخْرَى."
             } else {
-                "Good try. Read the question again and try once more."
+                "Good effort! Check the hint and give it another try."
             }
         }
         speak(phrase, uiArabic, voiceLanguagePref, speechRate, voiceVolume)
@@ -338,17 +335,53 @@ class ChemAudioEngine(context: Context) {
                 .replace("CH₃COOH", "حَمْضِ الأَسِيتِيك")
                 .replace("NaHCO₃", "بِيكَرْبُونَاتِ الصُّودْيُوم")
                 .replace("CH₃COONa", "أَسِيتَاتِ الصُّودْيُوم")
+                .replace("Pb(NO₃)₂", "نَتْرَاتِ الرَّصَاص")
+                .replace("C₆H₁₂O₆", "الجُلُوكُوز")
+                .replace("NH₄NO₃", "نَتْرَاتِ الأَمُونْيُوم")
+                .replace("Ca(OH)₂", "هِيدْرُوكْسِيدِ الكَالْسِيُوم")
+                .replace("CaCO₃", "كَرْبُونَاتِ الكَالْسِيُوم")
+                .replace("H₂SO₄", "حَمْضِ الكِبْرِيتِيك")
+                .replace("H₂O₂", "فَوْقِ أُكْسِيدِ الهَيْدْرُوجِين")
+                .replace("CuSO₄", "كِبْرِيتَاتِ النُّحَاس")
+                .replace("ZnSO₄", "كِبْرِيتَاتِ الخَارْصِين")
+                .replace("MgCl₂", "كْلُورِيدِ المَغْنِيسْيُوم")
+                .replace("CaCl₂", "كْلُورِيدِ الكَالْسِيُوم")
+                .replace("Fe₂O₃", "أُكْسِيدِ الحَدِيد")
+                .replace("N₂O₄", "رُبَاعِي أُكْسِيدِ النَّيْتْرُوجِين")
+                .replace("MnO₂", "ثَانِي أُكْسِيدِ المَنْغَنِيز")
+                .replace("KNO₃", "نَتْرَاتِ البُوتَاسْيُوم")
+                .replace("PbI₂", "يُودِيدِ الرَّصَاص")
+                .replace("NO₂", "ثَانِي أُكْسِيدِ النَّيْتْرُوجِين")
+                .replace("KI", "يُودِيدِ البُوتَاسْيُوم")
+                .replace("HCl", "حَمْضِ الهَيْدْرُوكْلُورِيك")
+                .replace("NaOH", "هِيدْرُوكْسِيدِ الصُّودْيُوم")
+                .replace("NH₃", "الأَمُونْيَا")
+                .replace("CH₄", "المِيثَان")
                 .replace("CO₂", "ثَانِي أُكْسِيدِ الكَرْبُون")
                 .replace("CO2", "ثَانِي أُكْسِيدِ الكَرْبُون")
                 .replace("H₂O", "المَاءِ")
+                .replace("H2O", "المَاءِ")
                 .replace("H₂", "غَازِ الهَيْدْرُوجِين")
                 .replace("O₂", "غَازِ الأُكْسِجِين")
+                .replace("N₂", "غَازِ النَّيْتْرُوجِين")
                 .replace("NaCl", "كْلُورِيدِ الصُّودْيُوم")
+                .replace("Cu²⁺", "أَيُونِ النُّحَاس")
+                .replace("Li⁺", "أَيُونِ اللِّيثْيُوم")
+                .replace("K⁺", "أَيُونِ البُوتَاسْيُوم")
                 .replace("Na⁺", "أَيُونِ الصُّودْيُوم")
                 .replace("Cl⁻", "أَيُونِ الكْلُورِيد")
+                .replace("H₃O⁺", "أَيُونِ الهَيْدْرُونْيُوم")
                 .replace("H⁺", "أَيُونِ الهَيْدْرُوجِين")
                 .replace("OH⁻", "أَيُونِ الهَيْدْرُوكْسِيد")
                 .replace("pH", "الرَّقْمِ الهَيْدْرُوجِينِي")
+                .replace("M₁V₁ = M₂V₂", "قَانُونِ التَّخْفِيفِ")
+                .replace("MₐVₐ = M_bV_b", "مُعَادَلَةِ المُعَايَرَةِ")
+                .replace("P₁V₁ = P₂V₂", "قَانُونِ بُويْل")
+                .replace("V₁/T₁ = V₂/T₂", "قَانُونِ شَارْل")
+                .replace("ΔH", "المُحْتَوَى الحَرَارِي")
+                .replace("ΔT", "فَرْقِ الحَرَارَة")
+                .replace("Ea", "طَاقَةِ التَّنْشِيط")
+                .replace("⇌", "، فِي تَفَاعُلٍ عَكْسِيٍّ ")
                 .replace("→", "، يُنْتِجُ ")
                 .replace("•", "، ")
                 .replace("|", "، ")
@@ -359,17 +392,52 @@ class ChemAudioEngine(context: Context) {
                 .replace("CH₃COOH", "acetic acid")
                 .replace("NaHCO₃", "sodium bicarbonate")
                 .replace("CH₃COONa", "sodium acetate")
+                .replace("Pb(NO₃)₂", "lead two nitrate")
+                .replace("C₆H₁₂O₆", "glucose")
+                .replace("NH₄NO₃", "ammonium nitrate")
+                .replace("Ca(OH)₂", "calcium hydroxide")
+                .replace("CaCO₃", "calcium carbonate")
+                .replace("H₂SO₄", "sulfuric acid")
+                .replace("H₂O₂", "hydrogen peroxide")
+                .replace("CuSO₄", "copper two sulfate")
+                .replace("ZnSO₄", "zinc sulfate")
+                .replace("MgCl₂", "magnesium chloride")
+                .replace("CaCl₂", "calcium chloride")
+                .replace("Fe₂O₃", "iron three oxide")
+                .replace("N₂O₄", "dinitrogen tetroxide")
+                .replace("MnO₂", "manganese dioxide")
+                .replace("KNO₃", "potassium nitrate")
+                .replace("PbI₂", "lead two iodide")
+                .replace("NO₂", "nitrogen dioxide")
+                .replace("HCl", "hydrochloric acid")
+                .replace("NaOH", "sodium hydroxide")
+                .replace("NH₃", "ammonia")
+                .replace("CH₄", "methane")
                 .replace("CO₂", "carbon dioxide")
                 .replace("CO2", "carbon dioxide")
                 .replace("H₂O", "water")
+                .replace("H2O", "water")
                 .replace("H₂", "hydrogen gas")
                 .replace("O₂", "oxygen gas")
+                .replace("N₂", "nitrogen gas")
                 .replace("NaCl", "sodium chloride")
+                .replace("Cu²⁺", "copper two ion")
+                .replace("Li⁺", "lithium ion")
+                .replace("K⁺", "potassium ion")
                 .replace("Na⁺", "sodium ion")
                 .replace("Cl⁻", "chloride ion")
+                .replace("H₃O⁺", "hydronium ion")
                 .replace("H⁺", "hydrogen ion")
                 .replace("OH⁻", "hydroxide ion")
                 .replace("pH", "P H")
+                .replace("M₁V₁ = M₂V₂", "dilution equation M 1 V 1 equals M 2 V 2")
+                .replace("MₐVₐ = M_bV_b", "titration equation")
+                .replace("P₁V₁ = P₂V₂", "Boyle's law P 1 V 1 equals P 2 V 2")
+                .replace("V₁/T₁ = V₂/T₂", "Charles's law")
+                .replace("ΔH", "enthalpy change delta H")
+                .replace("ΔT", "temperature change delta T")
+                .replace("Ea", "activation energy")
+                .replace("⇌", ", in reversible equilibrium with ")
                 .replace("→", ", yields ")
                 .replace("•", ", ")
                 .replace("|", ", ")

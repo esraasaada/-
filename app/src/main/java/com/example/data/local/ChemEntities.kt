@@ -71,12 +71,12 @@ data class LessonPlanEntity(
 data class QuizQuestionEntity(
     @PrimaryKey val id: String,
     val unitId: String,
-    val questionType: String, // MCQ, TRUE_FALSE, MATCHING, SHORT_ANSWER
+    val questionType: String, // MCQ, TRUE_FALSE, MATCHING, SHORT_ANSWER, ORDERING, EQUATION_BALANCE, FILL_BLANK
     val questionEn: String,
     val questionAr: String,
-    val optionsEn: String, // pipe-separated
-    val optionsAr: String, // pipe-separated
-    val correctAnswer: String, // index string for MCQ/TF, or matching pairs / keyword for short answer
+    val optionsEn: String,
+    val optionsAr: String,
+    val correctAnswer: String,
     val explanationEn: String,
     val explanationAr: String,
     val isCustomByTeacher: Boolean = false
@@ -120,7 +120,7 @@ data class LabReportEntity(
 
 @Entity(tableName = "virtual_lab_progress")
 data class VirtualLabProgressEntity(
-    @PrimaryKey val id: String, // "vinegar_baking_soda" or "indicators_dissolving"
+    @PrimaryKey val id: String,
     val studentObjective: String = "",
     val predictionChoice: Int = -1,
     val studentPrediction: String = "",
@@ -139,8 +139,8 @@ data class VirtualLabProgressEntity(
     val evidenceExplanation: String = "",
     val studentConclusion: String = "",
     val errorOrImprovement: String = "",
-    val paramA: Int = 100, // e.g., vinegarMl or waterMl
-    val paramB: Int = 10,  // e.g., bakingSodaGrams or indicatorMode
+    val paramA: Int = 100,
+    val paramB: Int = 10,
     val reactionRunCount: Int = 0,
     val lastMeasuredTemp: String = "",
     val lastMeasuredPh: String = "",
@@ -163,7 +163,80 @@ data class StudentProfileEntity(
 data class LocalChatMessageEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val senderName: String,
-    val senderRole: String, // "TEACHER" or "STUDENT"
+    val senderRole: String,
     val messageText: String,
     val timestamp: Long = System.currentTimeMillis()
+)
+
+// --- New Room v4 Entities (Preserving all v3 tables) ---
+
+@Entity(tableName = "lesson_study_notes")
+data class LessonStudyNoteEntity(
+    @PrimaryKey val lessonId: String,
+    val isBookmarked: Boolean = false,
+    val isHighlighted: Boolean = false,
+    val personalNote: String = "",
+    val exitTicketDone: Boolean = false,
+    val stage5eMask: Int = 0,
+    val lastPageIndex: Int = 0,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "game_scores")
+data class GameScoreEntity(
+    @PrimaryKey val gameId: String,
+    val bestScore: Int = 0,
+    val highestDifficulty: String = "EASY",
+    val playCount: Int = 0,
+    val starsEarned: Int = 0,
+    val lastPlayedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "teacher_assignments")
+data class TeacherAssignmentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val titleEn: String,
+    val titleAr: String,
+    val unitId: String,
+    val descriptionEn: String,
+    val descriptionAr: String,
+    val dueDateText: String,
+    val targetStudentName: String = "ALL",
+    val differentiationTrack: String = "STANDARD", // STANDARD, REMEDIAL, ENRICHMENT
+    val attachmentSummary: String = "",
+    val isSubmitted: Boolean = false,
+    val studentSubmissionText: String = "",
+    val teacherGrade: String = "",
+    val teacherFeedback: String = "",
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "teacher_classes")
+data class TeacherClassEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val className: String,
+    val gradeSection: String,
+    val joinCode: String,
+    val teacherNotes: String = "",
+    val announcementText: String = ""
+)
+
+@Entity(tableName = "saved_certificates")
+data class SavedCertificateEntity(
+    @PrimaryKey val certificateId: String,
+    val studentName: String,
+    val teacherName: String,
+    val achievementTitle: String,
+    val scoreSummary: String,
+    val dateText: String,
+    val issuedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "daily_challenge_logs")
+data class DailyChallengeLogEntity(
+    @PrimaryKey val dateKey: String,
+    val questionId: String,
+    val isCorrect: Boolean,
+    val xpAwarded: Int,
+    val completedAt: Long = System.currentTimeMillis()
 )

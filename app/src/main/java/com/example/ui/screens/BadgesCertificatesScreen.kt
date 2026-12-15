@@ -60,6 +60,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.local.SavedCertificateEntity
+import com.example.domain.model.TeacherAttribution
 import com.example.ui.ChemUiState
 import com.example.ui.components.AchievementBadgeEmblem
 import com.example.ui.components.CelebrationConfettiOverlay
@@ -74,13 +76,15 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 @Composable
 fun BadgesCertificatesScreen(
     state: ChemUiState,
     strings: AppStrings,
     onUpdateStudentName: (String) -> Unit,
-    onUpdateTeacherName: (String) -> Unit
+    onUpdateTeacherName: (String) -> Unit,
+    onSaveCertificateRecord: (SavedCertificateEntity) -> Unit = {}
 ) {
     val isArabic = state.settings.language.isRtl
     val isDark = state.settings.isDarkMode
@@ -124,6 +128,9 @@ fun BadgesCertificatesScreen(
     }
     var selectedCertTitle by remember(certOptions) { mutableStateOf(certOptions.first()) }
     val today = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
+    val certVerificationId = remember(studentInput, selectedCertTitle) {
+        "CU-G10-${UUID.nameUUIDFromBytes("$studentInput|$selectedCertTitle|$today".toByteArray()).toString().take(8).uppercase()}"
+    }
     val cardBorder = MaterialTheme.colorScheme.outline.copy(alpha = if (isDark) 0.4f else 0.55f)
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -132,7 +139,7 @@ fun BadgesCertificatesScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Friendly Achievement Mascot + XP Banner
+            // Friendly Achievement Mascot + XP & 6-Rank Banner
             item {
                 Card(
                     modifier = Modifier.border(1.dp, cardBorder, MaterialTheme.shapes.large),
@@ -155,9 +162,9 @@ fun BadgesCertificatesScreen(
                         )
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(strings.badgesTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            val rankTitle = if (isArabic) state.currentRank.titleAr else state.currentRank.titleEn
                             Text(
-                                text = if (isArabic) "المستوى ${state.explorerLevel} • ${state.xpPoints} نقطة خبرة"
-                                else "Level ${state.explorerLevel} • ${state.xpPoints} XP",
+                                text = "$rankTitle (Lv.${state.explorerLevel}/6) • ${state.xpPoints} XP",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontFamily = JetBrainsMonoFamily,
                                 fontWeight = FontWeight.Bold,
@@ -266,13 +273,20 @@ fun BadgesCertificatesScreen(
                         Text(studentInput, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = certStudentColor, textAlign = TextAlign.Center)
                         Text(selectedCertTitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                         Text(
-                            "${state.completedLessonsCount}/${state.totalLessonsCount} Lessons • Best Quiz: ${state.bestQuizPercent}% • Labs: ${state.completedLabsCount}/2",
+                            "${state.completedLessonsCount}/${state.totalLessonsCount} Lessons • Best Quiz: ${state.bestQuizPercent}% • Labs: ${state.completedLabsCount}",
                             style = MaterialTheme.typography.labelLarge,
                             color = certTitleColor,
                             textAlign = TextAlign.Center
                         )
+                        Text(
+                            text = "${TeacherAttribution.NAME_EN}  •  ${TeacherAttribution.NAME_AR}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = certMetaColor,
+                            textAlign = TextAlign.Center
+                        )
                         Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(teacherInput, style = MaterialTheme.typography.labelSmall, color = certMetaColor)
+                            Text("$teacherInput • ID: $certVerificationId", style = MaterialTheme.typography.labelSmall, fontFamily = JetBrainsMonoFamily, color = certMetaColor)
                             Text(today, style = MaterialTheme.typography.labelSmall, fontFamily = JetBrainsMonoFamily, color = certMetaColor)
                         }
                     }
@@ -302,12 +316,23 @@ fun BadgesCertificatesScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.size(10.dp))
+                val summaryStr = "${state.completedLessonsCount}/${state.totalLessonsCount} Lessons • Best Quiz: ${state.bestQuizPercent}% • Labs: ${state.completedLabsCount}"
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = {
+                            onSaveCertificateRecord(
+                                SavedCertificateEntity(
+                                    certificateId = certVerificationId,
+                                    studentName = studentInput,
+                                    teacherName = teacherInput,
+                                    achievementTitle = selectedCertTitle,
+                                    scoreSummary = summaryStr,
+                                    dateText = today
+                                )
+                            )
                             val file = PdfExportHelper.generateCertificatePdf(
                                 context, studentInput, teacherInput, selectedCertTitle,
-                                state.completedLessonsCount, state.totalLessonsCount, state.bestQuizPercent, state.completedLabsCount
+                                state.completedLessonsCount, state.totalLessonsCount, state.bestQuizPercent, state.completedLabsCount, certVerificationId
                             )
                             pendingCertFile = file
                             saveCertLauncher.launch("Chemistry_Certificate.pdf")
@@ -320,9 +345,19 @@ fun BadgesCertificatesScreen(
                     }
                     OutlinedButton(
                         onClick = {
+                            onSaveCertificateRecord(
+                                SavedCertificateEntity(
+                                    certificateId = certVerificationId,
+                                    studentName = studentInput,
+                                    teacherName = teacherInput,
+                                    achievementTitle = selectedCertTitle,
+                                    scoreSummary = summaryStr,
+                                    dateText = today
+                                )
+                            )
                             val file = PdfExportHelper.generateCertificatePdf(
                                 context, studentInput, teacherInput, selectedCertTitle,
-                                state.completedLessonsCount, state.totalLessonsCount, state.bestQuizPercent, state.completedLabsCount
+                                state.completedLessonsCount, state.totalLessonsCount, state.bestQuizPercent, state.completedLabsCount, certVerificationId
                             )
                             PdfExportHelper.printPdf(context, file, "Chemistry_Certificate")
                         },
@@ -334,9 +369,19 @@ fun BadgesCertificatesScreen(
                     }
                     OutlinedButton(
                         onClick = {
+                            onSaveCertificateRecord(
+                                SavedCertificateEntity(
+                                    certificateId = certVerificationId,
+                                    studentName = studentInput,
+                                    teacherName = teacherInput,
+                                    achievementTitle = selectedCertTitle,
+                                    scoreSummary = summaryStr,
+                                    dateText = today
+                                )
+                            )
                             val file = PdfExportHelper.generateCertificatePdf(
                                 context, studentInput, teacherInput, selectedCertTitle,
-                                state.completedLessonsCount, state.totalLessonsCount, state.bestQuizPercent, state.completedLabsCount
+                                state.completedLessonsCount, state.totalLessonsCount, state.bestQuizPercent, state.completedLabsCount, certVerificationId
                             )
                             PdfExportHelper.sharePdf(context, file)
                         },

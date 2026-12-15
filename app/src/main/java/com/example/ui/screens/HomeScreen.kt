@@ -22,27 +22,44 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.OfflinePin
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,14 +75,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.UnitEntity
+import com.example.data.ai.GeminiChemClient
+import com.example.domain.model.ChemCurriculum5E
+import com.example.domain.model.TeacherAttribution
 import com.example.ui.ChemUiState
 import com.example.ui.components.AnimatedAtomBadge
+import com.example.ui.components.AnimatedTeacherAvatar
+import com.example.ui.components.TeacherExpressionState
 import com.example.ui.components.UnitTopicIllustration
 import com.example.ui.i18n.AppStrings
 import com.example.ui.theme.ChemAmber
 import com.example.ui.theme.ChemEmerald
 import com.example.ui.theme.ChemGold
 import com.example.ui.theme.JetBrainsMonoFamily
+import java.util.Calendar
 import kotlin.math.roundToInt
 
 @Composable
@@ -75,11 +98,17 @@ fun HomeDashboardScreen(
     onOpenUnit: (String) -> Unit,
     onNavigateLab: () -> Unit,
     onNavigateQuiz: () -> Unit,
+    onNavigateGames: () -> Unit,
+    onNavigateAiTeacher: () -> Unit,
+    onNavigateTools: () -> Unit,
+    onNavigateStudentDash: () -> Unit,
     onNavigateReports: () -> Unit,
     onNavigateBadges: () -> Unit,
     onNavigateTeacher: () -> Unit,
     onNavigateChat: () -> Unit,
     onNavigateSettings: () -> Unit,
+    onSpeakText: (String) -> Unit,
+    onAnswerDailyChallenge: (String, Boolean) -> Unit,
     onRefreshConnectivity: () -> Unit
 ) {
     val isArabic = state.settings.language.isRtl
@@ -87,6 +116,16 @@ fun HomeDashboardScreen(
     val latestAttempt = state.quizAttempts.firstOrNull()
     val latestReport = state.labReports.firstOrNull()
     val cardBorder = MaterialTheme.colorScheme.outline.copy(alpha = if (isDark) 0.4f else 0.55f)
+    val dayIndex = remember { Calendar.getInstance().get(Calendar.DAY_OF_YEAR) }
+    val dailyFact = remember(dayIndex) {
+        ChemCurriculum5E.dailyFacts[dayIndex % ChemCurriculum5E.dailyFacts.size]
+    }
+    val dailyQuestion = remember(dayIndex, state.quizQuestions) {
+        val mcqPool = state.quizQuestions.filter { it.questionType == "MCQ" || it.questionType == "TRUE_FALSE" }
+        mcqPool.getOrNull(dayIndex % mcqPool.size.coerceAtLeast(1))
+    }
+    var selectedDailyChoice by remember { mutableIntStateOf(-1) }
+    var dailyFeedbackShown by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -178,7 +217,8 @@ fun HomeDashboardScreen(
                                 text = if (state.settings.isTeacherMode) {
                                     "${strings.teacherMode}: ${state.settings.teacherName}"
                                 } else {
-                                    "${strings.studentMode}: ${state.settings.studentName} • Lv.${state.explorerLevel} (${state.xpPoints} XP)"
+                                    val rankLabel = if (isArabic) state.currentRank.titleAr else state.currentRank.titleEn
+                                    "${state.settings.studentName} • $rankLabel (${state.xpPoints} XP)"
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color(0xFFB8F8F4)
@@ -212,7 +252,66 @@ fun HomeDashboardScreen(
             }
         }
 
-        // Progress Metrics Row
+        // 3D Chemistry Teacher Card + Voice Greeting (Prepared by Mr. Omar Farajallah)
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, cardBorder, MaterialTheme.shapes.medium),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f))
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    val homeGreeting = if (isArabic) {
+                        "مرحباً بك في تطبيق عالم الكيمياء، إعداد المعلم عمر فرج الله. هيا نكتشف الذرات والتفاعلات!"
+                    } else {
+                        "Welcome to Chemistry Universe, prepared by Mr. Omar Farajallah. Let's explore atoms and reactions!"
+                    }
+                    AnimatedTeacherAvatar(
+                        expression = if (state.isSpeaking) TeacherExpressionState.SPEAKING else TeacherExpressionState.TEACHING,
+                        animationsEnabled = state.settings.animationsEnabled,
+                        isArabic = isArabic,
+                        size = 66.dp,
+                        onTap = { onSpeakText(homeGreeting) }
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = if (isArabic) TeacherAttribution.NAME_AR else TeacherAttribution.NAME_EN,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (isArabic) "أهلاً بك في عالم الكيمياء! جرّب 18 لعبة تعليمية و28 تجربة مختبر والمعلم الذكي."
+                            else "Welcome to Grade 10 Chemistry! Explore 28 virtual labs, 18 games & AI tutor.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            onSpeakText(
+                                if (isArabic) "مرحباً بك في تطبيق عالم الكيمياء، إعداد المعلم عمر فرج الله. هيا نكتشف الذرات والتفاعلات!"
+                                else "Welcome to Chemistry Universe, prepared by Mr. Omar Farajallah. Let's explore atoms and reactions!"
+                            )
+                        },
+                        modifier = Modifier.testTag("home_teacher_voice_greeting_btn")
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = if (isArabic) "ترحيب صوتي" else "Play voice welcome",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
+
+        // Progress Metrics Row (with Rank + Streak)
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -235,17 +334,160 @@ fun HomeDashboardScreen(
                 StatPillCard(
                     modifier = Modifier.weight(1f).border(1.dp, cardBorder, MaterialTheme.shapes.medium),
                     label = strings.labStatus,
-                    value = "${state.completedLabsCount}/2",
+                    value = "${state.completedLabsCount}/28",
                     accent = if (state.completedLabsCount > 0) ChemEmerald else ChemAmber,
                     icon = Icons.Default.Science
                 )
                 StatPillCard(
                     modifier = Modifier.weight(1f).border(1.dp, cardBorder, MaterialTheme.shapes.medium),
-                    label = strings.xpPointsLabel,
-                    value = "${state.xpPoints}",
+                    label = if (isArabic) "السلسلة" else "Streak",
+                    value = "${state.settings.streakDays}d",
                     accent = ChemGold,
-                    icon = Icons.Default.Bolt
+                    icon = Icons.Default.LocalFireDepartment
                 )
+            }
+        }
+
+        // Resume Last Lesson + Daily Chemistry Fact & Daily Challenge
+        item {
+            val resumeLesson = state.lessons.find { it.id == state.settings.lastOpenedLessonId }
+                ?: state.lessons.firstOrNull { !it.isCompleted }
+                ?: state.lessons.firstOrNull()
+            if (resumeLesson != null) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, cardBorder, MaterialTheme.shapes.medium)
+                        .clickable { onOpenUnit(resumeLesson.unitId) },
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f))
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.img_hijab_student_3d),
+                            contentDescription = if (isArabic) "طالبة كيمياء ترتدي معطف المختبر ونظارات السلامة" else "Grade 10 student in lab coat and safety goggles",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(54.dp).clip(RoundedCornerShape(12.dp))
+                        )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = if (isArabic) "استئناف آخر درس" else "Resume Learning",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "U${resumeLesson.unitOrder}.${resumeLesson.lessonOrder}: ${if (isArabic) resumeLesson.titleAr else resumeLesson.titleEn}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Button(onClick = { onOpenUnit(resumeLesson.unitId) }) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.size(4.dp))
+                            Text(if (isArabic) "متابعة" else "Continue")
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, cardBorder, MaterialTheme.shapes.medium),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.Lightbulb, contentDescription = null, tint = ChemAmber)
+                        Text(
+                            text = if (isArabic) "معلومة اليوم: ${dailyFact.titleAr}" else "Fact of the Day: ${dailyFact.titleEn}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Text(
+                        text = if (isArabic) dailyFact.bodyAr else dailyFact.bodyEn,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        if (dailyQuestion != null) {
+            item {
+                val opts = (if (isArabic) dailyQuestion.optionsAr else dailyQuestion.optionsEn)
+                    .split("|").filter { it.isNotBlank() }
+                val correctIdx = dailyQuestion.correctAnswer.toIntOrNull() ?: 0
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, cardBorder, MaterialTheme.shapes.medium),
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                                Text(
+                                    text = if (isArabic) "تحدي اليوم (+40 XP)" else "Daily Chemistry Challenge (+40 XP)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            if (state.isTodayChallengeDone) {
+                                Surface(color = ChemEmerald.copy(alpha = 0.18f), shape = RoundedCornerShape(50.dp)) {
+                                    Text(
+                                        text = if (isArabic) "مكتمل ✓" else "Done ✓",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ChemEmerald,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = if (isArabic) dailyQuestion.questionAr else dailyQuestion.questionEn,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (!state.isTodayChallengeDone && !dailyFeedbackShown) {
+                            opts.forEachIndexed { idx, opt ->
+                                OutlinedButton(
+                                    onClick = {
+                                        selectedDailyChoice = idx
+                                        dailyFeedbackShown = true
+                                        onAnswerDailyChallenge(dailyQuestion.id, idx == correctIdx)
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(opt, modifier = Modifier.fillMaxWidth())
+                                }
+                            }
+                        } else if (dailyFeedbackShown) {
+                            val ok = selectedDailyChoice == correctIdx
+                            Text(
+                                text = if (ok) strings.correctFeedback else (if (isArabic) dailyQuestion.explanationAr else dailyQuestion.explanationEn),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (ok) ChemEmerald else ChemAmber
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -311,9 +553,63 @@ fun HomeDashboardScreen(
                         modifier = Modifier
                             .weight(1f)
                             .border(1.dp, cardBorder, MaterialTheme.shapes.medium)
+                            .testTag("home_games_tile"),
+                        title = if (isArabic) "مدينة الألعاب (18)" else "Game City (18 Games)",
+                        subtitle = if (isArabic) "الذرة، المعايرة، الترتيب، الهروب والمليونير" else "Atoms, titration, sorting & escape rooms",
+                        icon = Icons.Default.SportsEsports,
+                        accent = ChemGold,
+                        onClick = onNavigateGames
+                    )
+                    ActionTileCard(
+                        modifier = Modifier
+                            .weight(1f)
+                            .border(1.dp, cardBorder, MaterialTheme.shapes.medium)
+                            .testTag("home_ai_teacher_tile"),
+                        title = if (isArabic) "المعلم الذكي" else "AI Chem Teacher",
+                        subtitle = if (isArabic) "شرح، صيغ مولية، تشخيص وتلميحات" else "Step tutor, molar mass & diagnostics",
+                        icon = Icons.Default.Psychology,
+                        accent = MaterialTheme.colorScheme.secondary,
+                        onClick = onNavigateAiTeacher
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ActionTileCard(
+                        modifier = Modifier
+                            .weight(1f)
+                            .border(1.dp, cardBorder, MaterialTheme.shapes.medium)
+                            .testTag("home_tools_tile"),
+                        title = if (isArabic) "الأدوات والجدول الدوري" else "Periodic & Calculators",
+                        subtitle = if (isArabic) "35 عنصراً، الكتلة المولية، التخفيف وpH" else "35 elements, M1V1=M2V2, pH & moles",
+                        icon = Icons.Default.Calculate,
+                        accent = MaterialTheme.colorScheme.primary,
+                        onClick = onNavigateTools
+                    )
+                    ActionTileCard(
+                        modifier = Modifier
+                            .weight(1f)
+                            .border(1.dp, cardBorder, MaterialTheme.shapes.medium)
+                            .testTag("home_student_dash_tile"),
+                        title = if (isArabic) "لوحة الطالب والواجبات" else "Student Dashboard",
+                        subtitle = if (isArabic) "الرتب الست، الرسوم البيانية والواجبات" else "6 ranks, mastery charts & assignments",
+                        icon = Icons.Default.TrendingUp,
+                        accent = ChemEmerald,
+                        onClick = onNavigateStudentDash
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ActionTileCard(
+                        modifier = Modifier
+                            .weight(1f)
+                            .border(1.dp, cardBorder, MaterialTheme.shapes.medium)
                             .testTag("home_virtual_lab_tile"),
                         title = strings.virtualLabCardTitle,
-                        subtitle = strings.virtualLabCardSub,
+                        subtitle = if (isArabic) "28 تجربة + المعايرة بالسحاحة" else "28 Virtual Labs + Burette Titration",
                         icon = Icons.Default.Science,
                         accent = MaterialTheme.colorScheme.primary,
                         onClick = onNavigateLab
@@ -487,20 +783,39 @@ fun HomeDashboardScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        val syncConfigured = state.settings.cloudSyncUrl.startsWith("https://", ignoreCase = true)
+                        val geminiConfigured = remember { GeminiChemClient.isApiKeyConfigured() }
                         OnlineOnlyPill(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).clickable { onNavigateSettings() },
                             icon = Icons.Default.CloudQueue,
-                            label = strings.cloudSyncLabel,
-                            badge = strings.internetFeatureBadge
+                            label = if (syncConfigured) (if (isArabic) "مزامنة الصف (مُعدّ)" else "Cloud Sync (Ready)") else strings.cloudSyncLabel,
+                            badge = if (syncConfigured) (if (isArabic) "اضغط للمزامنة" else "Open Sync") else strings.internetFeatureBadge
                         )
                         OnlineOnlyPill(
-                            modifier = Modifier.weight(1f),
-                            icon = Icons.Default.Forum,
-                            label = strings.liveChatLabel,
-                            badge = strings.internetFeatureBadge
+                            modifier = Modifier.weight(1f).clickable { onNavigateAiTeacher() },
+                            icon = Icons.Default.Psychology,
+                            label = if (geminiConfigured) "Gemini 2.5 Cloud" else strings.liveChatLabel,
+                            badge = if (geminiConfigured) (if (isArabic) "سحابي + محلي" else "Cloud + Offline") else strings.internetFeatureBadge
                         )
                     }
                 }
+            }
+        }
+
+        // Permanent Teacher Attribution Footer
+        item {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                shape = MaterialTheme.shapes.medium
+            ) {
+                Text(
+                    text = "${TeacherAttribution.NAME_EN}  |  ${TeacherAttribution.NAME_AR}",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(14.dp)
+                )
             }
         }
     }

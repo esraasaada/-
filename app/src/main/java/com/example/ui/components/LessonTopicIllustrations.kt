@@ -68,9 +68,17 @@ private enum class ChemistryTopicVisual {
     ELECTRON_SHELLS,
     PERIODIC_TRENDS,
     IONIC_COVALENT_BONDING,
+    VSEPR_SHAPES_3D,
+    METALLIC_HBOND_NETWORK,
     BALANCING_MOLE_SCALE,
+    FIVE_REACTION_TYPES,
+    MOLE_STOICH_BRIDGE,
     PH_INDICATORS_SPECTRUM,
-    VINEGAR_BAKING_SODA_ENDOTHERMIC
+    VINEGAR_BAKING_SODA_ENDOTHERMIC,
+    TITRATION_BURETTE_MOLARITY,
+    GAS_KMT_BOYLE,
+    ENTHALPY_EXO_ENDO,
+    CATALYST_KINETICS
 }
 
 private fun resolveVisualType(lesson: LessonEntity): ChemistryTopicVisual {
@@ -79,23 +87,47 @@ private fun resolveVisualType(lesson: LessonEntity): ChemistryTopicVisual {
         "u1_l2" -> ChemistryTopicVisual.ELECTRON_SHELLS
         "u1_l3" -> ChemistryTopicVisual.PERIODIC_TRENDS
         "u2_l1" -> ChemistryTopicVisual.IONIC_COVALENT_BONDING
+        "u2_l2" -> ChemistryTopicVisual.VSEPR_SHAPES_3D
+        "u2_l3" -> ChemistryTopicVisual.METALLIC_HBOND_NETWORK
         "u3_l1" -> ChemistryTopicVisual.BALANCING_MOLE_SCALE
+        "u3_l2" -> ChemistryTopicVisual.FIVE_REACTION_TYPES
+        "u3_l3" -> ChemistryTopicVisual.MOLE_STOICH_BRIDGE
         "u4_l1" -> ChemistryTopicVisual.PH_INDICATORS_SPECTRUM
         "u4_l2" -> ChemistryTopicVisual.VINEGAR_BAKING_SODA_ENDOTHERMIC
+        "u4_l3" -> ChemistryTopicVisual.TITRATION_BURETTE_MOLARITY
+        "u5_l1" -> ChemistryTopicVisual.GAS_KMT_BOYLE
+        "u5_l2" -> ChemistryTopicVisual.ENTHALPY_EXO_ENDO
+        "u5_l3" -> ChemistryTopicVisual.CATALYST_KINETICS
         else -> {
             val combined = "${lesson.unitId} ${lesson.titleEn} ${lesson.keyEquation}".lowercase()
             when {
-                "ph" in combined || "indicator" in combined || "acid" in combined || "base" in combined ->
-                    ChemistryTopicVisual.PH_INDICATORS_SPECTRUM
+                "catalyst" in combined || "collision" in combined || "surface" in combined ->
+                    ChemistryTopicVisual.CATALYST_KINETICS
+                "Δh" in combined || "enthalpy" in combined || "calorim" in combined ->
+                    ChemistryTopicVisual.ENTHALPY_EXO_ENDO
+                "unit_5" in lesson.unitId || "kelvin" in combined || "boyle" in combined || "kmt" in combined ->
+                    ChemistryTopicVisual.GAS_KMT_BOYLE
+                "titr" in combined || "m₁v₁" in combined || "dilut" in combined ->
+                    ChemistryTopicVisual.TITRATION_BURETTE_MOLARITY
                 "vinegar" in combined || "nahco" in combined || "co2" in combined ->
                     ChemistryTopicVisual.VINEGAR_BAKING_SODA_ENDOTHERMIC
-                "unit_4" in lesson.unitId -> ChemistryTopicVisual.PH_INDICATORS_SPECTRUM
-                "bond" in combined || "ionic" in combined || "covalent" in combined || "unit_2" in lesson.unitId ->
-                    ChemistryTopicVisual.IONIC_COVALENT_BONDING
-                "mole" in combined || "balanc" in combined || "stoich" in combined || "unit_3" in lesson.unitId ->
+                "unit_4" in lesson.unitId || "ph" in combined || "indicator" in combined ->
+                    ChemistryTopicVisual.PH_INDICATORS_SPECTRUM
+                "mole" in combined || "stoich" in combined || "6.022" in combined ->
+                    ChemistryTopicVisual.MOLE_STOICH_BRIDGE
+                "type" in combined || "precip" in combined || "classif" in combined ->
+                    ChemistryTopicVisual.FIVE_REACTION_TYPES
+                "unit_3" in lesson.unitId || "balanc" in combined ->
                     ChemistryTopicVisual.BALANCING_MOLE_SCALE
-                "trend" in combined || "electroneg" in combined -> ChemistryTopicVisual.PERIODIC_TRENDS
-                "electron" in combined || "valence" in combined || "orbital" in combined ->
+                "metallic" in combined || "hydrogen" in combined ->
+                    ChemistryTopicVisual.METALLIC_HBOND_NETWORK
+                "vsepr" in combined || "shape" in combined || "angle" in combined ->
+                    ChemistryTopicVisual.VSEPR_SHAPES_3D
+                "unit_2" in lesson.unitId || "bond" in combined || "ionic" in combined ->
+                    ChemistryTopicVisual.IONIC_COVALENT_BONDING
+                "trend" in combined || "electroneg" in combined ->
+                    ChemistryTopicVisual.PERIODIC_TRENDS
+                "electron" in combined || "valence" in combined ->
                     ChemistryTopicVisual.ELECTRON_SHELLS
                 else -> ChemistryTopicVisual.ISOTOPES_NUCLEUS
             }
@@ -105,39 +137,79 @@ private fun resolveVisualType(lesson: LessonEntity): ChemistryTopicVisual {
 
 private fun topicVisualDescription(type: ChemistryTopicVisual, isArabic: Boolean): String = when (type) {
     ChemistryTopicVisual.ISOTOPES_NUCLEUS -> if (isArabic) {
-        "رسم علمي لنظيري الكربون 12 والكربون 14 يوضح البروتونات والنيوترونات في النواة والإلكترونات المدارية"
+        "رسم علمي لنظيري الكربون 12 والكربون 14 يوضح البروتونات والنيوترونات"
     } else {
-        "Scientific illustration comparing Carbon-12 and Carbon-14 isotopes with protons, neutrons, and orbiting electrons"
+        "Scientific illustration comparing Carbon-12 and Carbon-14 isotopes with protons and neutrons"
     }
     ChemistryTopicVisual.ELECTRON_SHELLS -> if (isArabic) {
-        "رسم تفاعلي لمستويات الطاقة وتوزيع إلكترونات التكافؤ لذرة الصوديوم والأكسجين"
+        "رسم تفاعلي لمستويات الطاقة وتوزيع إلكترونات التكافؤ لذرة الصوديوم"
     } else {
         "Animated Bohr energy shell diagram highlighting inner shells and outer valence electrons"
     }
     ChemistryTopicVisual.PERIODIC_TRENDS -> if (isArabic) {
-        "رسم يوضح تدرج نصف القطر الذري وتزايد السالبية الكهربائية عبر عناصر الدورة الثانية"
+        "رسم يوضح تدرج نصف القطر الذري وتزايد السالبية الكهربائية"
     } else {
-        "Periodic trend visual showing shrinking atomic radius and rising electronegativity from Li to F"
+        "Periodic trend visual showing shrinking atomic radius and rising electronegativity"
     }
     ChemistryTopicVisual.IONIC_COVALENT_BONDING -> if (isArabic) {
-        "مقارنة بصرية بين انتقال الإلكترون في الرابطة الأيونية NaCl ومشاركة الأزواج في الرابطة التساهمية H2O"
+        "مقارنة بصرية بين الرابطة الأيونية في NaCl والرابطة التساهمية في H2O"
     } else {
-        "Visual comparison between ionic electron transfer in NaCl and shared covalent electron pairs in H2O"
+        "Visual comparison between ionic electron transfer in NaCl and covalent bonding in H2O"
+    }
+    ChemistryTopicVisual.VSEPR_SHAPES_3D -> if (isArabic) {
+        "نماذج الأشكال الهندسية الفراغية VSEPR للجزيئات الخطية والمنحنية ورباعية الأوجه"
+    } else {
+        "3D VSEPR molecular geometry showing Linear 180, Bent 104.5, and Tetrahedral 109.5 shapes"
+    }
+    ChemistryTopicVisual.METALLIC_HBOND_NETWORK -> if (isArabic) {
+        "بحر الإلكترونات في الروابط الفلزية وشبكة الروابط الهيدروجينية في الماء"
+    } else {
+        "Metallic sea of delocalized electrons alongside intermolecular hydrogen bonds in water"
     }
     ChemistryTopicVisual.BALANCING_MOLE_SCALE -> if (isArabic) {
-        "ميزان حفظ الكتلة للمعادلة الموزونة ومفهوم المول الكيميائي"
+        "ميزان حفظ الكتلة للمعادلة الموزونة 2H2 + O2 -> 2H2O"
     } else {
         "Conservation of mass chemical balance diagram showing balanced H2 and O2 forming H2O"
     }
-    ChemistryTopicVisual.PH_INDICATORS_SPECTRUM -> if (isArabic) {
-        "مقياس الرقم الهيدروجيني pH مع أنابيب اختبار بألوان كاشف الملفوف الأحمر في الحمض والمتعادل والقاعدة"
+    ChemistryTopicVisual.FIVE_REACTION_TYPES -> if (isArabic) {
+        "تصنيف أنواع التفاعلات الخمسة وتكون راسب يوديد الرصاص الأصفر"
     } else {
-        "0 to 14 pH spectrum bar with glowing test tubes showing red, violet, and turquoise indicator shifts"
+        "Classification diagram of the 5 reaction types featuring colorful precipitate formation"
+    }
+    ChemistryTopicVisual.MOLE_STOICH_BRIDGE -> if (isArabic) {
+        "جسر المول الكيميائي الذي يربط الكتلة بالجرام بعدد الجسيمات وحجم الغاز"
+    } else {
+        "Stoichiometry mole bridge linking mass in grams, moles n = m/M, and Avogadro particles"
+    }
+    ChemistryTopicVisual.PH_INDICATORS_SPECTRUM -> if (isArabic) {
+        "مقياس الرقم الهيدروجيني pH مع أنابيب اختبار كاشف الملفوف الأحمر"
+    } else {
+        "0 to 14 pH spectrum bar with glowing indicator test tubes"
     }
     ChemistryTopicVisual.VINEGAR_BAKING_SODA_ENDOTHERMIC -> if (isArabic) {
-        "دورق مخروطي يتفاعل فيه الخل والبيكربونات مع تصاعد فقاعات CO2 وانتفاخ البالون وانخفاض الحرارة"
+        "دورق الخل والبيكربونات مع انتفاخ البالون وانخفاض الحرارة"
     } else {
-        "Erlenmeyer flask vinegar and baking soda reaction bubbling CO2 gas into a balloon with cooling thermometer"
+        "Erlenmeyer flask vinegar and baking soda reaction inflating balloon with cooling thermometer"
+    }
+    ChemistryTopicVisual.TITRATION_BURETTE_MOLARITY -> if (isArabic) {
+        "جهاز السحاحة للمعايرة الحمضية القاعدية ونقطة التكافؤ الوردية"
+    } else {
+        "Precision titration burette dripping base into pink phenolphthalein endpoint flask"
+    }
+    ChemistryTopicVisual.GAS_KMT_BOYLE -> if (isArabic) {
+        "مكبس قانون بويل وحركة جزيئات الغاز وفق نظرية الحركة الجزيئية"
+    } else {
+        "Boyle's Law compression piston and fast-moving Kinetic Molecular Theory gas particles"
+    }
+    ChemistryTopicVisual.ENTHALPY_EXO_ENDO -> if (isArabic) {
+        "مقارنة مخططات المحتوى الحراري للتفاعل الطارد والماص للحرارة"
+    } else {
+        "Side-by-side Exothermic and Endothermic enthalpy profile diagrams"
+    }
+    ChemistryTopicVisual.CATALYST_KINETICS -> if (isArabic) {
+        "منحنى خفض طاقة التنشيط Ea بوجود العامل الحفاز وتأثير مساحة السطح"
+    } else {
+        "Catalyzed versus uncatalyzed activation energy Ea curve and surface collision particles"
     }
 }
 
@@ -154,15 +226,39 @@ private fun topicVisualBadges(type: ChemistryTopicVisual, isArabic: Boolean): Pa
     ChemistryTopicVisual.IONIC_COVALENT_BONDING ->
         if (isArabic) "انتقال أيوني مقابل مشاركة تساهمية" to "Na⁺Cl⁻ | H₂O"
         else "Ionic Transfer vs Covalent Share" to "Na⁺Cl⁻ | H₂O"
+    ChemistryTopicVisual.VSEPR_SHAPES_3D ->
+        if (isArabic) "الهندسة الفراغية VSEPR" to "180° | 104.5° | 109.5°"
+        else "3D VSEPR Shapes" to "180° | 104.5° | 109.5°"
+    ChemistryTopicVisual.METALLIC_HBOND_NETWORK ->
+        if (isArabic) "الرابطة الفلزية والهيدروجينية" to "Cu⁺ + e⁻ | H₂O···H₂O"
+        else "Metallic Sea & H-Bonds" to "M⁺ + e⁻ | δ⁺···δ⁻"
     ChemistryTopicVisual.BALANCING_MOLE_SCALE ->
-        if (isArabic) "ميزان حفظ الكتلة والمول" to "2H₂ + O₂ → 2H₂O"
-        else "Mass Balance & Mole Concept" to "2H₂ + O₂ → 2H₂O"
+        if (isArabic) "ميزان حفظ الكتلة" to "2H₂ + O₂ → 2H₂O"
+        else "Law of Mass Balance" to "2H₂ + O₂ → 2H₂O"
+    ChemistryTopicVisual.FIVE_REACTION_TYPES ->
+        if (isArabic) "أنواع التفاعلات الخمسة" to "A+B→AB | PbI₂↓"
+        else "5 Reaction Pathways" to "Synth | Decomp | Repl"
+    ChemistryTopicVisual.MOLE_STOICH_BRIDGE ->
+        if (isArabic) "جسر المول وأفوجادرو" to "n = m/M • 6.022×10²³"
+        else "Stoichiometry Mole Bridge" to "n = m/M • 22.4 L/mol"
     ChemistryTopicVisual.PH_INDICATORS_SPECTRUM ->
         if (isArabic) "مقياس pH وألوان الكاشف" to "Acid | Neutral | Base"
         else "pH Scale & Indicator Colors" to "pH 2.5 | 7.0 | 9.3"
     ChemistryTopicVisual.VINEGAR_BAKING_SODA_ENDOTHERMIC ->
         if (isArabic) "تفاعل ماص للحرارة وتصاعد CO₂" to "CO₂↑ • ΔT < 0"
         else "Endothermic CO₂ Evolution" to "CO₂↑ • ΔT < 0"
+    ChemistryTopicVisual.TITRATION_BURETTE_MOLARITY ->
+        if (isArabic) "المعايرة وقانون التخفيف" to "M₁V₁ = M₂V₂ • MₐVₐ"
+        else "Burette Titration & M₁V₁" to "HCl + NaOH → NaCl"
+    ChemistryTopicVisual.GAS_KMT_BOYLE ->
+        if (isArabic) "الغازات وقانون بويل وشارل" to "P₁V₁ = P₂V₂ | V₁/T₁"
+        else "Gas KMT, Boyle & Charles" to "P₁V₁ = P₂V₂ • T(K)"
+    ChemistryTopicVisual.ENTHALPY_EXO_ENDO ->
+        if (isArabic) "المحتوى الحراري ΔH" to "Exo ΔH<0 | Endo ΔH>0"
+        else "Enthalpy Energy Profiles" to "q = m·c·ΔT"
+    ChemistryTopicVisual.CATALYST_KINETICS ->
+        if (isArabic) "سرعة التفاعل والحفاز" to "Ea↓ • Collision Rate↑"
+        else "Rates & Catalyzed Ea" to "Ea(cat) < Ea(uncat)"
 }
 
 @Composable
@@ -177,7 +273,8 @@ fun LessonTopicIllustration(
 ) {
     val visualType = resolveVisualType(lesson)
     val a11yDesc = topicVisualDescription(visualType, isArabic)
-    val (captionTitle, captionFormula) = topicVisualBadges(visualType, isArabic)
+    val (captionTitle, captionFormula) = ChemLessonExtendedVisuals.extendedBadge(lesson.id, isArabic)
+        ?: topicVisualBadges(visualType, isArabic)
 
     val phase = if (animationsEnabled) {
         val inf = rememberInfiniteTransition(label = "lesson_visual_${lesson.id}")
@@ -215,6 +312,12 @@ fun LessonTopicIllustration(
             .semantics { contentDescription = a11yDesc }
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
+            if (ChemLessonExtendedVisuals.isExtendedLesson(lesson.id)) {
+                with(ChemLessonExtendedVisuals) {
+                    drawExtendedLessonScene(lesson.id, phase, isDarkMode, primary, secondary, tertiary)
+                }
+                return@Canvas
+            }
             when (visualType) {
                 ChemistryTopicVisual.ISOTOPES_NUCLEUS ->
                     drawIsotopesScene(phase, isDarkMode, primary, secondary, tertiary)
@@ -224,12 +327,28 @@ fun LessonTopicIllustration(
                     drawPeriodicTrendsScene(phase, isDarkMode, primary, secondary, tertiary)
                 ChemistryTopicVisual.IONIC_COVALENT_BONDING ->
                     drawBondingScene(phase, isDarkMode, primary, secondary, tertiary)
+                ChemistryTopicVisual.VSEPR_SHAPES_3D ->
+                    drawVsepr3DScene(phase, primary, secondary, tertiary)
+                ChemistryTopicVisual.METALLIC_HBOND_NETWORK ->
+                    drawMetallicHBondScene(phase, isDarkMode, primary, secondary, tertiary)
                 ChemistryTopicVisual.BALANCING_MOLE_SCALE ->
                     drawBalancingScaleScene(phase, isDarkMode, primary, secondary, tertiary)
+                ChemistryTopicVisual.FIVE_REACTION_TYPES ->
+                    drawFiveReactionTypesScene(phase, primary, secondary, tertiary)
+                ChemistryTopicVisual.MOLE_STOICH_BRIDGE ->
+                    drawMoleBridgeScene(phase, isDarkMode, primary, secondary, tertiary)
                 ChemistryTopicVisual.PH_INDICATORS_SPECTRUM ->
                     drawPhIndicatorsScene(phase, isDarkMode, primary, secondary)
                 ChemistryTopicVisual.VINEGAR_BAKING_SODA_ENDOTHERMIC ->
                     drawVinegarReactionScene(phase, isDarkMode, primary, secondary, tertiary)
+                ChemistryTopicVisual.TITRATION_BURETTE_MOLARITY ->
+                    drawTitrationLessonScene(phase, isDarkMode, primary, secondary)
+                ChemistryTopicVisual.GAS_KMT_BOYLE ->
+                    drawGasKmtBoyleScene(phase, isDarkMode, primary, secondary)
+                ChemistryTopicVisual.ENTHALPY_EXO_ENDO ->
+                    drawEnthalpyExoEndoScene(isDarkMode, primary, secondary)
+                ChemistryTopicVisual.CATALYST_KINETICS ->
+                    drawGasEnergyScene(phase, isDarkMode, primary, secondary, tertiary)
             }
         }
 
@@ -590,6 +709,256 @@ private fun DrawScope.drawVinegarReactionScene(
     )
 }
 
+private fun DrawScope.drawGasEnergyScene(
+    phase: Float,
+    isDark: Boolean,
+    primary: Color,
+    secondary: Color,
+    tertiary: Color
+) {
+    val frameStroke = if (isDark) Color(0xFF6BA6D8) else Color(0xFF2B5B84)
+    // Left half: bouncing KMT gas particles inside box
+    val boxLeft = size.width * 0.08f
+    val boxTop = size.height * 0.16f
+    val boxW = size.width * 0.36f
+    val boxH = size.height * 0.58f
+    drawRoundRect(
+        color = frameStroke,
+        topLeft = Offset(boxLeft, boxTop),
+        size = Size(boxW, boxH),
+        cornerRadius = CornerRadius(12f, 12f),
+        style = Stroke(3f)
+    )
+    for (p in 0 until 7) {
+        val fx = ((sin(phase * 1.3f + p * 1.7f) + 1f) * 0.5f)
+        val fy = ((cos(phase * 1.1f + p * 2.1f) + 1f) * 0.5f)
+        val px = boxLeft + 14f + fx * (boxW - 28f)
+        val py = boxTop + 14f + fy * (boxH - 28f)
+        drawCircle(if (p % 2 == 0) primary else secondary, radius = 6.5f, center = Offset(px, py))
+    }
+
+    // Right half: Activation Energy Ea uncatalyzed vs catalyzed curves
+    val startX = size.width * 0.52f
+    val endX = size.width * 0.92f
+    val baseL = size.height * 0.42f
+    val baseR = size.height * 0.66f
+    val uncatalyzed = Path().apply {
+        moveTo(startX, baseL)
+        cubicTo(
+            startX + (endX - startX) * 0.35f, size.height * 0.08f,
+            startX + (endX - startX) * 0.60f, size.height * 0.08f,
+            endX, baseR
+        )
+    }
+    val catalyzed = Path().apply {
+        moveTo(startX, baseL)
+        cubicTo(
+            startX + (endX - startX) * 0.35f, size.height * 0.26f,
+            startX + (endX - startX) * 0.60f, size.height * 0.26f,
+            endX, baseR
+        )
+    }
+    drawPath(uncatalyzed, ChemAmber, style = Stroke(3.5f))
+    drawPath(catalyzed, tertiary, style = Stroke(4f))
+}
+
+private fun DrawScope.drawVsepr3DScene(
+    phase: Float,
+    primary: Color,
+    secondary: Color,
+    tertiary: Color
+) {
+    val sway = sin(phase) * 5f
+    // Linear 180° CO2 on Left
+    val c1 = Offset(size.width * 0.19f, size.height * 0.45f)
+    val o1 = Offset(c1.x - 36f, c1.y + sway)
+    val o2 = Offset(c1.x + 36f, c1.y - sway)
+    drawLine(tertiary, o1, o2, strokeWidth = 5f)
+    drawCircle(ChemAcidRed, radius = 12f, center = o1)
+    drawCircle(ChemAcidRed, radius = 12f, center = o2)
+    drawCircle(Color(0xFF334155), radius = 14f, center = c1)
+
+    // Bent 104.5° H2O in Center
+    val c2 = Offset(size.width * 0.50f, size.height * 0.34f)
+    val h1 = Offset(c2.x - 26f, c2.y + 34f + sway * 0.5f)
+    val h2 = Offset(c2.x + 26f, c2.y + 34f - sway * 0.5f)
+    drawLine(primary, c2, h1, strokeWidth = 5f)
+    drawLine(primary, c2, h2, strokeWidth = 5f)
+    drawCircle(ChemAcidRed, radius = 16f, center = c2)
+    drawCircle(primary, radius = 10f, center = h1)
+    drawCircle(primary, radius = 10f, center = h2)
+
+    // Tetrahedral 109.5° CH4 on Right
+    val c3 = Offset(size.width * 0.81f, size.height * 0.45f)
+    val apex = Offset(c3.x, c3.y - 34f)
+    val fl = Offset(c3.x - 28f, c3.y + 22f)
+    val fr = Offset(c3.x + 28f, c3.y + 22f)
+    val back = Offset(c3.x + 12f, c3.y + 8f - sway * 0.5f)
+    listOf(apex, fl, fr, back).forEach { leg ->
+        drawLine(secondary, c3, leg, strokeWidth = 4.5f)
+        drawCircle(primary, radius = 9.5f, center = leg)
+    }
+    drawCircle(Color(0xFF334155), radius = 14f, center = c3)
+}
+
+private fun DrawScope.drawMetallicHBondScene(
+    phase: Float,
+    isDark: Boolean,
+    primary: Color,
+    secondary: Color,
+    tertiary: Color
+) {
+    // Left: Metallic Lattice + free electrons sea
+    for (row in 0..1) {
+        for (col in 0..2) {
+            val mx = size.width * (0.14f + col * 0.11f)
+            val my = size.height * (0.30f + row * 0.28f)
+            drawCircle(ChemAmber.copy(alpha = 0.85f), radius = 14f, center = Offset(mx, my))
+            val ex = mx + cos(phase + col + row) * 18f
+            val ey = my + sin(phase * 1.3f + col) * 12f
+            drawCircle(primary, radius = 4.5f, center = Offset(ex, ey))
+        }
+    }
+    val div = if (isDark) Color.White.copy(alpha = 0.2f) else Color(0xFF9AC5D1)
+    drawLine(div, Offset(size.width * 0.48f, size.height * 0.16f), Offset(size.width * 0.48f, size.height * 0.74f), strokeWidth = 2f)
+
+    // Right: Water H-bond network
+    val o1 = Offset(size.width * 0.62f, size.height * 0.34f)
+    val h1 = Offset(o1.x + 20f, o1.y + 12f)
+    val o2 = Offset(size.width * 0.84f, size.height * 0.54f)
+    drawLine(tertiary, o1, h1, strokeWidth = 5f)
+    drawLine(secondary, h1, o2, strokeWidth = 3f, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8f, 6f)))
+    drawCircle(ChemAcidRed, radius = 15f, center = o1)
+    drawCircle(primary, radius = 9f, center = h1)
+    drawCircle(ChemAcidRed, radius = 15f, center = o2)
+}
+
+private fun DrawScope.drawFiveReactionTypesScene(
+    phase: Float,
+    primary: Color,
+    secondary: Color,
+    tertiary: Color
+) {
+    // Two reagent vials pouring & forming golden PbI2 precipitate
+    val cx = size.width * 0.5f
+    drawRoundRect(primary.copy(alpha = 0.35f), Offset(size.width * 0.20f, size.height * 0.22f), Size(38f, 64f), CornerRadius(10f, 10f))
+    drawRoundRect(secondary.copy(alpha = 0.35f), Offset(size.width * 0.70f, size.height * 0.22f), Size(38f, 64f), CornerRadius(10f, 10f))
+    // Center precipitate beaker
+    val bx = cx - 44f
+    val by = size.height * 0.28f
+    drawRoundRect(Color(0xFFBAE6FD).copy(alpha = 0.45f), Offset(bx, by), Size(88f, size.height * 0.46f), CornerRadius(12f, 12f))
+    // Golden precipitate layer settling at bottom
+    val settle = 14f + sin(phase).coerceAtLeast(0f) * 4f
+    drawRoundRect(Color(0xFFFACC15), Offset(bx + 4f, by + size.height * 0.46f - settle - 4f), Size(80f, settle), CornerRadius(8f, 8f))
+    drawRoundRect(tertiary, Offset(bx, by), Size(88f, size.height * 0.46f), CornerRadius(12f, 12f), style = Stroke(3.2f))
+}
+
+private fun DrawScope.drawMoleBridgeScene(
+    phase: Float,
+    isDark: Boolean,
+    primary: Color,
+    secondary: Color,
+    tertiary: Color
+) {
+    val lineColor = if (isDark) Color(0xFF93C5FD) else Color(0xFF1D4ED8)
+    val left = Offset(size.width * 0.20f, size.height * 0.46f)
+    val mid = Offset(size.width * 0.50f, size.height * 0.34f)
+    val right = Offset(size.width * 0.80f, size.height * 0.46f)
+    // Arch Bridge
+    val arch = Path().apply {
+        moveTo(left.x, left.y)
+        quadraticTo(mid.x, size.height * 0.12f, right.x, right.y)
+    }
+    drawPath(arch, lineColor, style = Stroke(4f))
+    val pulse = 1f + sin(phase * 1.5f) * 0.08f
+    drawCircle(tertiary, radius = 20f * pulse, center = left)
+    drawCircle(primary, radius = 26f * pulse, center = mid)
+    drawCircle(secondary, radius = 20f * pulse, center = right)
+}
+
+private fun DrawScope.drawTitrationLessonScene(
+    phase: Float,
+    isDark: Boolean,
+    primary: Color,
+    secondary: Color
+) {
+    val stroke = if (isDark) Color(0xFFE2ECFF) else Color(0xFF2B4D6F)
+    val cx = size.width * 0.38f
+    // Burette column + dripping drop
+    drawRect(primary.copy(alpha = 0.55f), Offset(cx - 7f, size.height * 0.12f), Size(14f, size.height * 0.30f))
+    drawRect(stroke, Offset(cx - 7f, size.height * 0.10f), Size(14f, size.height * 0.32f), style = Stroke(2.5f))
+    val dropY = size.height * (0.44f + ((phase / (2f * PI.toFloat())) % 1f) * 0.14f)
+    drawCircle(Color(0xFFF472B6), radius = 4.5f, center = Offset(cx, dropY))
+    // Erlenmeyer flask tinted pale pink
+    val flask = Path().apply {
+        moveTo(cx - 12f, size.height * 0.54f)
+        lineTo(cx - 38f, size.height * 0.78f)
+        lineTo(cx + 38f, size.height * 0.78f)
+        lineTo(cx + 12f, size.height * 0.54f)
+        close()
+    }
+    drawPath(flask, Color(0xFFF9A8D4).copy(alpha = 0.85f))
+    drawPath(flask, stroke, style = Stroke(3f))
+    // Mini pH S-curve beside flask
+    val gx = size.width * 0.58f
+    val curve = Path().apply {
+        moveTo(gx, size.height * 0.70f)
+        cubicTo(gx + 55f, size.height * 0.68f, gx + 45f, size.height * 0.22f, gx + 100f, size.height * 0.18f)
+    }
+    drawPath(curve, secondary, style = Stroke(3.5f))
+    drawCircle(ChemEmerald, radius = 6f, center = Offset(gx + 50f, size.height * 0.44f))
+}
+
+private fun DrawScope.drawGasKmtBoyleScene(
+    phase: Float,
+    isDark: Boolean,
+    primary: Color,
+    secondary: Color
+) {
+    val frame = if (isDark) Color(0xFF93C5FD) else Color(0xFF1E3A8A)
+    val compress = ((sin(phase) + 1f) * 0.5f) * (size.width * 0.14f)
+    val left = size.width * 0.20f + compress
+    val right = size.width * 0.80f
+    val top = size.height * 0.18f
+    val bot = size.height * 0.72f
+    drawRoundRect(primary.copy(alpha = 0.14f), Offset(left, top), Size(right - left, bot - top), CornerRadius(12f, 12f))
+    drawRoundRect(frame, Offset(left, top), Size(right - left, bot - top), CornerRadius(12f, 12f), style = Stroke(3.5f))
+    // Moving piston handle
+    drawLine(ChemAmber, Offset(left, (top + bot) / 2f), Offset(size.width * 0.10f, (top + bot) / 2f), strokeWidth = 6f)
+    for (i in 0 until 9) {
+        val px = left + 16f + ((i * 41f + phase * 45f) % (right - left - 32f).coerceAtLeast(16f))
+        val py = top + 16f + ((i * 27f + phase * 35f) % (bot - top - 32f))
+        drawCircle(if (i % 2 == 0) primary else secondary, radius = 6.5f, center = Offset(px, py))
+    }
+}
+
+private fun DrawScope.drawEnthalpyExoEndoScene(
+    isDark: Boolean,
+    primary: Color,
+    secondary: Color
+) {
+    val axis = if (isDark) Color.White.copy(alpha = 0.3f) else Color(0xFF64748B)
+    // Left Exothermic (downhill)
+    drawLine(axis, Offset(size.width * 0.10f, size.height * 0.20f), Offset(size.width * 0.10f, size.height * 0.74f), strokeWidth = 2.5f)
+    val exo = Path().apply {
+        moveTo(size.width * 0.12f, size.height * 0.30f)
+        lineTo(size.width * 0.22f, size.height * 0.30f)
+        cubicTo(size.width * 0.28f, size.height * 0.14f, size.width * 0.32f, size.height * 0.64f, size.width * 0.44f, size.height * 0.64f)
+    }
+    drawPath(exo, Color(0xFFF97316), style = Stroke(4f))
+
+    // Right Endothermic (uphill)
+    drawLine(axis, Offset(size.width * 0.56f, size.height * 0.20f), Offset(size.width * 0.56f, size.height * 0.74f), strokeWidth = 2.5f)
+    val endo = Path().apply {
+        moveTo(size.width * 0.58f, size.height * 0.64f)
+        lineTo(size.width * 0.68f, size.height * 0.64f)
+        cubicTo(size.width * 0.74f, size.height * 0.14f, size.width * 0.78f, size.height * 0.28f, size.width * 0.90f, size.height * 0.28f)
+    }
+    drawPath(endo, primary, style = Stroke(4f))
+    drawCircle(secondary, radius = 6f, center = Offset(size.width * 0.44f, size.height * 0.64f))
+    drawCircle(primary, radius = 6f, center = Offset(size.width * 0.90f, size.height * 0.28f))
+}
+
 @Composable
 fun UnitTopicIllustration(
     unit: UnitEntity,
@@ -604,10 +973,14 @@ fun UnitTopicIllustration(
         "unit_2" -> ChemistryTopicVisual.IONIC_COVALENT_BONDING
         "unit_3" -> ChemistryTopicVisual.BALANCING_MOLE_SCALE
         "unit_4" -> ChemistryTopicVisual.PH_INDICATORS_SPECTRUM
+        "unit_5" -> ChemistryTopicVisual.GAS_KMT_BOYLE
         else -> {
             val text = "${unit.titleEn} ${unit.formulaBadge}".lowercase()
             when {
-                "ph" in text || "acid" in text || "co2" in text -> ChemistryTopicVisual.PH_INDICATORS_SPECTRUM
+                "ea" in text || "rate" in text -> ChemistryTopicVisual.CATALYST_KINETICS
+                "Δh" in text -> ChemistryTopicVisual.ENTHALPY_EXO_ENDO
+                "kmt" in text -> ChemistryTopicVisual.GAS_KMT_BOYLE
+                "ph" in text || "acid" in text || "co2" in text || "m₁v₁" in text -> ChemistryTopicVisual.PH_INDICATORS_SPECTRUM
                 "mole" in text || "balanc" in text -> ChemistryTopicVisual.BALANCING_MOLE_SCALE
                 "bond" in text || "h2o" in text || "nacl" in text -> ChemistryTopicVisual.IONIC_COVALENT_BONDING
                 else -> ChemistryTopicVisual.PERIODIC_TRENDS
@@ -665,6 +1038,8 @@ fun AchievementBadgeEmblem(
         "reaction_expert" -> Triple(Color(0xFF7C3AED), Icons.Default.Psychology, "Reaction Expert Emblem")
         "unit_star" -> Triple(ChemGold, Icons.Default.Star, "Unit Star Emblem")
         "report_author" -> Triple(Color(0xFFD97706), Icons.Default.Description, "Lab Chronicler Emblem")
+        "game_city_champion" -> Triple(Color(0xFFEA580C), Icons.Default.Star, "Game City Champion Emblem")
+        "titration_master" -> Triple(Color(0xFF0284C7), Icons.Default.Science, "Titration Precisionist Emblem")
         else -> Triple(ChemGold, Icons.Default.AssignmentTurnedIn, "Chemistry Achievement Emblem")
     }
     val ringColor = if (isUnlocked) accent else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)

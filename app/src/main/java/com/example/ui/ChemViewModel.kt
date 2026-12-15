@@ -5,23 +5,34 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.audio.ChemAudioEngine
 import com.example.audio.VoiceDataStatus
+import com.example.data.ai.AiTeacherReply
+import com.example.data.ai.GeminiChemClient
 import com.example.data.local.ChemDatabase
+import com.example.data.local.DailyChallengeLogEntity
+import com.example.data.local.GameScoreEntity
 import com.example.data.local.LabReportEntity
 import com.example.data.local.LessonEntity
 import com.example.data.local.LessonPlanEntity
+import com.example.data.local.LessonStudyNoteEntity
 import com.example.data.local.LocalChatMessageEntity
 import com.example.data.local.QuizAttemptEntity
 import com.example.data.local.QuizQuestionEntity
+import com.example.data.local.SavedCertificateEntity
 import com.example.data.local.StudentProfileEntity
+import com.example.data.local.TeacherAssignmentEntity
+import com.example.data.local.TeacherClassEntity
 import com.example.data.local.UnitEntity
 import com.example.data.local.VirtualLabProgressEntity
 import com.example.data.preferences.SettingsStore
 import com.example.data.preferences.UserSettings
 import com.example.data.preferences.VoiceLanguagePref
+import com.example.data.remote.CloudSyncEndpointConfig
+import com.example.data.remote.ConfigurableCloudSyncGateway
 import com.example.data.repository.ChemRepository
 import com.example.domain.model.AchievementBadge
 import com.example.domain.model.CloudSyncGateway
-import com.example.domain.model.UnconfiguredCloudSyncGateway
+import com.example.domain.model.StudentRank
+import com.example.utils.ChemBackupHelper
 import com.example.utils.NetworkStatusHelper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -29,6 +40,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+sealed interface CloudSyncStatus {
+    data object Idle : CloudSyncStatus
+    data object Syncing : CloudSyncStatus
+    data class Success(val messageEn: String, val messageAr: String) : CloudSyncStatus
+    data class Error(val messageEn: String, val messageAr: String) : CloudSyncStatus
+}
 
 data class ChemUiState(
     val settings: UserSettings = UserSettings(),
@@ -41,6 +63,12 @@ data class ChemUiState(
     val virtualLabs: List<VirtualLabProgressEntity> = emptyList(),
     val students: List<StudentProfileEntity> = emptyList(),
     val chatMessages: List<LocalChatMessageEntity> = emptyList(),
+    val studyNotes: List<LessonStudyNoteEntity> = emptyList(),
+    val gameScores: List<GameScoreEntity> = emptyList(),
+    val assignments: List<TeacherAssignmentEntity> = emptyList(),
+    val teacherClasses: List<TeacherClassEntity> = emptyList(),
+    val savedCertificates: List<SavedCertificateEntity> = emptyList(),
+    val dailyChallenges: List<DailyChallengeLogEntity> = emptyList(),
     val isSpeaking: Boolean = false,
     val isAudioPaused: Boolean = false,
     val englishVoiceStatus: VoiceDataStatus = VoiceDataStatus.CHECKING,
@@ -48,7 +76,8 @@ data class ChemUiState(
     val missingArabicVoiceAlert: Boolean = false,
     val isOnline: Boolean = false,
     val selectedUnitFilter: String = "all",
-    val activeReportDraft: LabReportEntity? = null
+    val activeReportDraft: LabReportEntity? = null,
+    val cloudSyncStatus: CloudSyncStatus = CloudSyncStatus.Idle
 ) {
     val vinegarLab: VirtualLabProgressEntity
         get() = virtualLabs.find { it.id == "vinegar_baking_soda" }
@@ -79,16 +108,27 @@ data class ChemUiState(
             val labXp = completedLabsCount * 100
             val quizXp = quizAttempts.sumOf { it.score * 20 }
             val reportXp = labReports.size * 60
-            return lessonXp + actXp + labXp + quizXp + reportXp + (activeStudent?.xpBonus ?: 0)
+            val gameXp = gameScores.sumOf { (it.bestScore / 5).coerceAtLeast(5) }
+            val dailyXp = dailyChallenges.sumOf { it.xpAwarded }
+            return lessonXp + actXp + labXp + quizXp + reportXp + gameXp + dailyXp + (activeStudent?.xpBonus ?: 0)
         }
 
     val explorerLevel: Int
-        get() = (xpPoints / 200) + 1
+        get() = StudentRank.forXp(xpPoints).levelNumber
+
+    val currentRank: StudentRank
+        get() = StudentRank.forXp(xpPoints)
+
+    val todayKey: String
+        get() = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+    val isTodayChallengeDone: Boolean
+        get() = dailyChallenges.any { it.dateKey == todayKey }
 
     val overallProgress: Float
         get() {
             val lessonScore = completedLessonsCount.toFloat() / totalLessonsCount
-            val labScore = completedLabsCount.toFloat() / 2f
+            val labScore = (completedLabsCount.toFloat() / 4f).coerceAtMost(1f)
             val quizScore = if (quizAttempts.isNotEmpty()) 1f else 0f
             val reportScore = if (labReports.isNotEmpty()) 1f else 0f
             return ((lessonScore * 0.50f) + (labScore * 0.25f) + (quizScore * 0.15f) + (reportScore * 0.10f))
@@ -103,6 +143,8 @@ data class ChemUiState(
                     it.selectedMaterials.isNotBlank() &&
                     it.independentVar.isNotBlank()
             }
+            val gamesPlayed = gameScores.map { it.gameId }.toSet().size
+            val titrationDone = virtualLabs.any { it.id == "titration_burette" && it.isCompleted }
             return listOf(
                 AchievementBadge(
                     id = "investigation_planner",
@@ -117,10 +159,10 @@ data class ChemUiState(
                     id = "lab_explorer",
                     titleEn = "Lab Explorer",
                     titleAr = "مستكشف المختبر",
-                    descriptionEn = "Complete at least one interactive virtual chemistry lab.",
-                    descriptionAr = "أكمل تجربة مختبر افتراضي تفاعلية واحدة على الأقل.",
+                    descriptionEn = "Complete interactive virtual chemistry labs.",
+                    descriptionAr = "أكمل تجارب المختبر الافتراضي التفاعلية.",
                     isUnlocked = completedLabsCount >= 1,
-                    progressLabel = "$completedLabsCount/2"
+                    progressLabel = "$completedLabsCount/5"
                 ),
                 AchievementBadge(
                     id = "safety_champion",
@@ -157,6 +199,24 @@ data class ChemUiState(
                     descriptionAr = "احفظ تقرير تجربة علمي محلياً.",
                     isUnlocked = labReports.isNotEmpty(),
                     progressLabel = "${labReports.size}/1"
+                ),
+                AchievementBadge(
+                    id = "game_city_champion",
+                    titleEn = "Game City Champion",
+                    titleAr = "بطل مدينة الألعاب",
+                    descriptionEn = "Complete at least 3 different Chemistry City games.",
+                    descriptionAr = "أكمل 3 ألعاب مختلفة في مدينة الكيمياء.",
+                    isUnlocked = gamesPlayed >= 3,
+                    progressLabel = "${gamesPlayed.coerceAtMost(3)}/3"
+                ),
+                AchievementBadge(
+                    id = "titration_master",
+                    titleEn = "Titration Precisionist",
+                    titleAr = "متقن المعايرة",
+                    descriptionEn = "Perform the Interactive Burette Acid-Base Titration lab.",
+                    descriptionAr = "نفّذ تجربة المعايرة التفاعلية بالسحاحة.",
+                    isUnlocked = titrationDone,
+                    progressLabel = if (titrationDone) "1/1" else "0/1"
                 )
             )
         }
@@ -167,11 +227,46 @@ class ChemViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = ChemRepository(db)
     private val settingsStore = SettingsStore(application)
     val audioEngine = ChemAudioEngine(application)
-    val cloudGateway: CloudSyncGateway = UnconfiguredCloudSyncGateway()
+    private val cloudSyncStatus = MutableStateFlow<CloudSyncStatus>(CloudSyncStatus.Idle)
 
     private val selectedUnitFilter = MutableStateFlow("all")
     private val activeReportDraft = MutableStateFlow<LabReportEntity?>(null)
     private val isOnline = MutableStateFlow(NetworkStatusHelper.isInternetAvailable(application))
+
+    val cloudGateway: CloudSyncGateway = ConfigurableCloudSyncGateway(
+        configProvider = {
+            val s = uiState.value.settings
+            CloudSyncEndpointConfig(
+                baseUrl = s.cloudSyncUrl,
+                classCode = s.cloudSyncClassCode,
+                authToken = s.cloudSyncToken
+            )
+        },
+        payloadBuilder = {
+            val snap = uiState.value
+            ChemBackupHelper.buildJsonBackup(
+                studentName = snap.settings.studentName,
+                teacherName = snap.settings.teacherName,
+                notes = snap.studyNotes,
+                gameScores = snap.gameScores,
+                quizAttempts = snap.quizAttempts,
+                labReports = snap.labReports,
+                assignments = snap.assignments,
+                classCode = snap.settings.cloudSyncClassCode
+            )
+        },
+        payloadApplier = { jsonRaw ->
+            ChemBackupHelper.parseCloudSyncSnapshot(jsonRaw).map { parsed ->
+                val merged = repository.applyCloudSyncSnapshot(parsed)
+                "Merged $merged items for class ${parsed.classCode}"
+            }
+        },
+        onlineChecker = {
+            val onlineNow = NetworkStatusHelper.isInternetAvailable(getApplication())
+            isOnline.value = onlineNow
+            onlineNow
+        }
+    )
 
     private val coreCourseFlow = combine(
         settingsStore.settings,
@@ -193,6 +288,16 @@ class ChemViewModel(application: Application) : AndroidViewModel(application) {
         ActivityBundle(attempts, reports, labs, students, messages)
     }
 
+    private val extendedActivityFlow = combine(
+        repository.studyNotes,
+        repository.gameScores,
+        repository.assignments,
+        repository.teacherClasses,
+        combine(repository.savedCertificates, repository.dailyChallenges) { c, d -> c to d }
+    ) { notes, games, assignments, classes, certsDaily ->
+        ExtendedBundle(notes, games, assignments, classes, certsDaily.first, certsDaily.second)
+    }
+
     private val audioPlaybackFlow = combine(
         audioEngine.isSpeaking,
         audioEngine.isPaused,
@@ -207,16 +312,18 @@ class ChemViewModel(application: Application) : AndroidViewModel(application) {
         audioPlaybackFlow,
         selectedUnitFilter,
         activeReportDraft,
-        isOnline
-    ) { playback, filter, draft, online ->
-        AudioUiBundle(playback, filter, draft, online)
+        isOnline,
+        cloudSyncStatus
+    ) { playback, filter, draft, online, sync ->
+        AudioUiBundle(playback, filter, draft, online, sync)
     }
 
     val uiState: StateFlow<ChemUiState> = combine(
         coreCourseFlow,
         activityFlow,
+        extendedActivityFlow,
         audioStateFlow
-    ) { core, act, audio ->
+    ) { core, act, ext, audio ->
         val s = core.settings
         audioEngine.updateAudioConfig(
             musicMuted = s.musicMuted,
@@ -237,6 +344,12 @@ class ChemViewModel(application: Application) : AndroidViewModel(application) {
             virtualLabs = act.labs,
             students = act.students,
             chatMessages = act.messages,
+            studyNotes = ext.studyNotes,
+            gameScores = ext.gameScores,
+            assignments = ext.assignments,
+            teacherClasses = ext.teacherClasses,
+            savedCertificates = ext.savedCertificates,
+            dailyChallenges = ext.dailyChallenges,
             isSpeaking = audio.playback.speaking,
             isAudioPaused = audio.playback.paused,
             englishVoiceStatus = audio.playback.enStatus,
@@ -244,7 +357,8 @@ class ChemViewModel(application: Application) : AndroidViewModel(application) {
             missingArabicVoiceAlert = audio.playback.missingAr,
             isOnline = audio.online,
             selectedUnitFilter = audio.filter,
-            activeReportDraft = audio.draft
+            activeReportDraft = audio.draft,
+            cloudSyncStatus = audio.syncStatus
         )
     }.stateIn(
         scope = viewModelScope,
@@ -253,7 +367,15 @@ class ChemViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     init {
-        viewModelScope.launch { repository.ensureSeeded() }
+        viewModelScope.launch {
+            repository.ensureSeeded()
+            val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            val cal = Calendar.getInstance()
+            val todayKey = fmt.format(cal.time)
+            cal.add(Calendar.DAY_OF_YEAR, -1)
+            val yesterdayKey = fmt.format(cal.time)
+            settingsStore.recordDailyStreak(todayKey, yesterdayKey)
+        }
     }
 
     fun onAppForegroundChanged(inForeground: Boolean) {
@@ -290,6 +412,73 @@ class ChemViewModel(application: Application) : AndroidViewModel(application) {
     fun setQuizDuration(sec: Int) = viewModelScope.launch { settingsStore.setQuizDuration(sec) }
     fun setPerQuestionTimer(sec: Int) = viewModelScope.launch { settingsStore.setPerQuestionTimer(sec) }
 
+    // Accessibility & Support
+    fun setHighContrastMode(enabled: Boolean) = viewModelScope.launch { settingsStore.setHighContrast(enabled) }
+    fun setFontScale(scale: Float) = viewModelScope.launch { settingsStore.setFontScale(scale) }
+    fun setSimplifiedReadingMode(enabled: Boolean) = viewModelScope.launch { settingsStore.setSimplifiedReading(enabled) }
+    fun setExtraQuizTimeMultiplier(mult: Float) = viewModelScope.launch { settingsStore.setExtraQuizTimeMultiplier(mult) }
+    fun setLastOpenedLessonId(id: String) = viewModelScope.launch { settingsStore.setLastLessonId(id) }
+    fun setTeacherLockEnabled(enabled: Boolean) = viewModelScope.launch { settingsStore.setTeacherLockEnabled(enabled) }
+    fun setTeacherPinCode(pin: String) = viewModelScope.launch { settingsStore.setTeacherPinCode(pin) }
+
+    // Gemini Cloud AI & Cloud Classroom Sync
+    fun setPreferCloudGemini(enabled: Boolean) = viewModelScope.launch {
+        settingsStore.setPreferCloudGemini(enabled)
+    }
+
+    fun setCloudSyncConfig(url: String, classCode: String, token: String) = viewModelScope.launch {
+        settingsStore.setCloudSyncConfig(url, classCode, token)
+    }
+
+    fun syncPushToCloud() = viewModelScope.launch {
+        cloudSyncStatus.value = CloudSyncStatus.Syncing
+        val result = cloudGateway.pushLocalProgress()
+        result.onSuccess {
+            val now = System.currentTimeMillis()
+            settingsStore.setLastCloudSyncAt(now)
+            cloudSyncStatus.value = CloudSyncStatus.Success(
+                messageEn = "Uploaded classroom data (${uiState.value.settings.cloudSyncClassCode}) successfully ✓",
+                messageAr = "تم رفع بيانات الشعبة (${uiState.value.settings.cloudSyncClassCode}) إلى السحابة بنجاح ✓"
+            )
+        }.onFailure { err ->
+            cloudSyncStatus.value = CloudSyncStatus.Error(
+                messageEn = err.message ?: "Cloud upload failed",
+                messageAr = err.message ?: "تعذر رفع البيانات إلى السحابة"
+            )
+        }
+    }
+
+    fun syncPullFromCloud() = viewModelScope.launch {
+        cloudSyncStatus.value = CloudSyncStatus.Syncing
+        val result = cloudGateway.pullCourseUpdates()
+        result.onSuccess {
+            val now = System.currentTimeMillis()
+            settingsStore.setLastCloudSyncAt(now)
+            cloudSyncStatus.value = CloudSyncStatus.Success(
+                messageEn = "Pulled and merged classroom updates (${uiState.value.settings.cloudSyncClassCode}) ✓",
+                messageAr = "تم سحب ودمج تحديثات الشعبة (${uiState.value.settings.cloudSyncClassCode}) بنجاح ✓"
+            )
+        }.onFailure { err ->
+            cloudSyncStatus.value = CloudSyncStatus.Error(
+                messageEn = err.message ?: "Cloud pull failed",
+                messageAr = err.message ?: "تعذر سحب البيانات من السحابة"
+            )
+        }
+    }
+
+    suspend fun askAiTeacher(query: String, simplifiedMode: Boolean): AiTeacherReply {
+        refreshConnectivity()
+        val snap = uiState.value
+        return GeminiChemClient.askTutor(
+            query = query,
+            simplifiedMode = simplifiedMode,
+            isOnline = snap.isOnline,
+            preferCloudGemini = snap.settings.preferCloudGemini,
+            lessons = snap.lessons,
+            attempts = snap.quizAttempts
+        )
+    }
+
     fun resetAllLocalData() = viewModelScope.launch {
         audioEngine.stopSpeaking()
         settingsStore.resetAll()
@@ -305,11 +494,27 @@ class ChemViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteUnit(id: String) = viewModelScope.launch { repository.deleteUnit(id) }
     fun swapUnitOrder(a: UnitEntity, b: UnitEntity) = viewModelScope.launch { repository.swapUnitOrder(a, b) }
 
-    fun toggleLessonCompletion(lesson: LessonEntity) = viewModelScope.launch { repository.toggleLessonCompletion(lesson) }
-    fun completeLessonActivity(lesson: LessonEntity) = viewModelScope.launch { repository.markLessonActivityCompleted(lesson) }
+    fun toggleLessonCompletion(lesson: LessonEntity) = viewModelScope.launch {
+        repository.toggleLessonCompletion(lesson)
+        settingsStore.setLastLessonId(lesson.id)
+    }
+
+    fun completeLessonActivity(lesson: LessonEntity) = viewModelScope.launch {
+        repository.markLessonActivityCompleted(lesson)
+        settingsStore.setLastLessonId(lesson.id)
+    }
+
     fun saveLesson(lesson: LessonEntity) = viewModelScope.launch { repository.upsertLesson(lesson) }
     fun swapLessonOrder(a: LessonEntity, b: LessonEntity) = viewModelScope.launch { repository.swapLessonOrder(a, b) }
     fun deleteLesson(id: String) = viewModelScope.launch { repository.deleteLesson(id) }
+
+    // E-Book Notes & Bookmarks
+    fun saveStudyNote(note: LessonStudyNoteEntity) = viewModelScope.launch { repository.upsertStudyNote(note) }
+
+    // Game City
+    fun recordGameScore(gameId: String, difficulty: String, score: Int, maxScore: Int, timeSec: Int) = viewModelScope.launch {
+        repository.recordGameScore(gameId, difficulty, score, maxScore, timeSec)
+    }
 
     // Lesson Plans CRUD
     fun saveLessonPlan(plan: LessonPlanEntity) = viewModelScope.launch { repository.upsertLessonPlan(plan) }
@@ -365,13 +570,33 @@ class ChemViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteLabReport(id: Long) = viewModelScope.launch { repository.deleteLabReport(id) }
 
-    // Student Roster
+    // Student Roster & Classes & Assignments
     fun saveStudent(student: StudentProfileEntity) = viewModelScope.launch { repository.upsertStudent(student) }
     fun selectStudent(student: StudentProfileEntity) = viewModelScope.launch {
         repository.selectStudent(student.id)
         settingsStore.setStudentName(student.name)
     }
     fun deleteStudent(id: Long) = viewModelScope.launch { repository.deleteStudent(id) }
+
+    fun saveClass(teacherClass: TeacherClassEntity) = viewModelScope.launch { repository.upsertClass(teacherClass) }
+    fun deleteClass(id: Long) = viewModelScope.launch { repository.deleteClass(id) }
+
+    fun saveAssignment(assignment: TeacherAssignmentEntity) = viewModelScope.launch { repository.upsertAssignment(assignment) }
+    fun deleteAssignment(id: Long) = viewModelScope.launch { repository.deleteAssignment(id) }
+    fun submitAssignment(assignment: TeacherAssignmentEntity, note: String) = viewModelScope.launch {
+        repository.upsertAssignment(
+            assignment.copy(isSubmitted = true, studentSubmissionText = note)
+        )
+    }
+
+    // Certificates & Daily Challenge
+    fun saveCertificateRecord(cert: SavedCertificateEntity) = viewModelScope.launch {
+        repository.saveCertificateRecord(cert)
+    }
+
+    fun logDailyChallenge(questionId: String, answeredCorrectly: Boolean) = viewModelScope.launch {
+        repository.logDailyChallenge(questionId, answeredCorrectly, if (answeredCorrectly) 40 else 15)
+    }
 
     // Local Chat
     fun sendChatMessage(text: String) = viewModelScope.launch {
@@ -432,6 +657,15 @@ private data class ActivityBundle(
     val messages: List<LocalChatMessageEntity>
 )
 
+private data class ExtendedBundle(
+    val studyNotes: List<LessonStudyNoteEntity>,
+    val gameScores: List<GameScoreEntity>,
+    val assignments: List<TeacherAssignmentEntity>,
+    val teacherClasses: List<TeacherClassEntity>,
+    val savedCertificates: List<SavedCertificateEntity>,
+    val dailyChallenges: List<DailyChallengeLogEntity>
+)
+
 private data class AudioPlaybackBundle(
     val speaking: Boolean,
     val paused: Boolean,
@@ -444,5 +678,6 @@ private data class AudioUiBundle(
     val playback: AudioPlaybackBundle,
     val filter: String,
     val draft: LabReportEntity?,
-    val online: Boolean
+    val online: Boolean,
+    val syncStatus: CloudSyncStatus
 )

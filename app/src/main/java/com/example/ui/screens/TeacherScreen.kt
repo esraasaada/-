@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,14 +22,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.TableView
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -49,6 +55,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -58,12 +67,17 @@ import com.example.data.local.LessonEntity
 import com.example.data.local.LessonPlanEntity
 import com.example.data.local.QuizQuestionEntity
 import com.example.data.local.StudentProfileEntity
+import com.example.data.local.TeacherAssignmentEntity
+import com.example.data.local.TeacherClassEntity
 import com.example.data.local.UnitEntity
+import com.example.domain.model.TeacherAttribution
 import com.example.ui.ChemUiState
+import com.example.ui.components.CloudSyncPanel
 import com.example.ui.i18n.AppStrings
 import com.example.ui.theme.ChemAmber
 import com.example.ui.theme.ChemEmerald
 import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.utils.CsvExportHelper
 import com.example.utils.PdfExportHelper
 import java.io.File
 import java.util.UUID
@@ -86,7 +100,14 @@ fun TeacherScreen(
     onSaveStudent: (StudentProfileEntity) -> Unit,
     onSelectStudent: (StudentProfileEntity) -> Unit,
     onDeleteStudent: (Long) -> Unit,
+    onSaveClass: (TeacherClassEntity) -> Unit,
+    onDeleteClass: (Long) -> Unit,
+    onSaveAssignment: (TeacherAssignmentEntity) -> Unit,
+    onDeleteAssignment: (Long) -> Unit,
     onUpdateTeacherName: (String) -> Unit,
+    onSaveCloudSyncConfig: (url: String, classCode: String, token: String) -> Unit,
+    onPushCloudSync: () -> Unit,
+    onPullCloudSync: () -> Unit,
     onOpenReportEditor: (LabReportEntity) -> Unit
 ) {
     val isArabic = state.settings.language.isRtl
@@ -98,6 +119,8 @@ fun TeacherScreen(
     var editingPlan by remember { mutableStateOf<LessonPlanEntity?>(null) }
     var editingQuestion by remember { mutableStateOf<QuizQuestionEntity?>(null) }
     var editingStudent by remember { mutableStateOf<StudentProfileEntity?>(null) }
+    var editingClass by remember { mutableStateOf<TeacherClassEntity?>(null) }
+    var editingAssignment by remember { mutableStateOf<TeacherAssignmentEntity?>(null) }
 
     var pendingPdfFile by remember { mutableStateOf<File?>(null) }
     val savePdfLauncher = rememberLauncherForActivityResult(
@@ -117,11 +140,37 @@ fun TeacherScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        Surface(
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Default.School, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                Text(
+                    text = if (isArabic) "${TeacherAttribution.NAME_AR}  •  إدارة المعلم المتكاملة"
+                    else "${TeacherAttribution.NAME_EN}  •  Teacher Studio",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+
         PrimaryScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 12.dp) {
             Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text(strings.teacherPrepTab) }, modifier = Modifier.testTag("teacher_tab_prep"))
             Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text(strings.teacherPlansTab) }, modifier = Modifier.testTag("teacher_tab_plans"))
             Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text(strings.teacherRosterTab) }, modifier = Modifier.testTag("teacher_tab_roster"))
             Tab(selected = selectedTab == 3, onClick = { selectedTab = 3 }, text = { Text(strings.teacherQuizBankTab) }, modifier = Modifier.testTag("teacher_tab_quizbank"))
+            Tab(
+                selected = selectedTab == 4,
+                onClick = { selectedTab = 4 },
+                text = { Text(if (isArabic) "الصفوف والواجبات والتحليلات" else "Classes & Analytics") },
+                modifier = Modifier.testTag("teacher_tab_classes")
+            )
         }
 
         when (selectedTab) {
@@ -277,6 +326,9 @@ fun TeacherScreen(
                 isArabic = isArabic,
                 strings = strings,
                 onUpdateTeacherName = onUpdateTeacherName,
+                onSaveCloudSyncConfig = onSaveCloudSyncConfig,
+                onPushCloudSync = onPushCloudSync,
+                onPullCloudSync = onPullCloudSync,
                 onNewStudent = {
                     editingStudent = StudentProfileEntity(name = "", gradeSection = "Grade 10 - A")
                 },
@@ -346,6 +398,37 @@ fun TeacherScreen(
                     }
                 }
             }
+
+            4 -> TeacherClassesAndAnalyticsTab(
+                state = state,
+                isArabic = isArabic,
+                strings = strings,
+                onNewClass = {
+                    editingClass = TeacherClassEntity(
+                        className = "",
+                        gradeSection = "Grade 10 - B",
+                        joinCode = "CHEM10B",
+                        teacherNotes = "",
+                        announcementText = ""
+                    )
+                },
+                onEditClass = { editingClass = it },
+                onDeleteClass = onDeleteClass,
+                onNewAssignment = {
+                    editingAssignment = TeacherAssignmentEntity(
+                        titleEn = "",
+                        titleAr = "",
+                        unitId = state.units.firstOrNull()?.id ?: "unit_1",
+                        descriptionEn = "",
+                        descriptionAr = "",
+                        dueDateText = "Next Sunday",
+                        targetStudentName = "ALL",
+                        differentiationTrack = "STANDARD"
+                    )
+                },
+                onEditAssignment = { editingAssignment = it },
+                onDeleteAssignment = onDeleteAssignment
+            )
         }
     }
 
@@ -377,6 +460,18 @@ fun TeacherScreen(
         StudentEditorDialog(s, isArabic, strings, { editingStudent = null }) { saved ->
             onSaveStudent(saved)
             editingStudent = null
+        }
+    }
+    editingClass?.let { c ->
+        ClassEditorDialog(c, isArabic, strings, { editingClass = null }) { saved ->
+            onSaveClass(saved)
+            editingClass = null
+        }
+    }
+    editingAssignment?.let { a ->
+        AssignmentEditorDialog(a, state.units, isArabic, strings, { editingAssignment = null }) { saved ->
+            onSaveAssignment(saved)
+            editingAssignment = null
         }
     }
 }
@@ -523,6 +618,9 @@ private fun TeacherRosterTab(
     isArabic: Boolean,
     strings: AppStrings,
     onUpdateTeacherName: (String) -> Unit,
+    onSaveCloudSyncConfig: (url: String, classCode: String, token: String) -> Unit,
+    onPushCloudSync: () -> Unit,
+    onPullCloudSync: () -> Unit,
     onNewStudent: () -> Unit,
     onEditStudent: (StudentProfileEntity) -> Unit,
     onSelectStudent: (StudentProfileEntity) -> Unit,
@@ -538,16 +636,19 @@ private fun TeacherRosterTab(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Surface(color = ChemAmber.copy(alpha = 0.16f), shape = MaterialTheme.shapes.medium) {
-                Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.CloudOff, contentDescription = null, tint = ChemAmber)
-                    Text(
-                        text = if (isArabic) "سجل الصف والنتائج محفوظ على هذا الجهاز فقط ولا يُزامن مع أجهزة أخرى دون إنترنت."
-                        else "Local-only class roster & progress stored on this device — not shared across devices.",
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                }
-            }
+            CloudSyncPanel(
+                isArabic = isArabic,
+                isDark = state.settings.isDarkMode,
+                isOnline = state.isOnline,
+                savedUrl = state.settings.cloudSyncUrl,
+                savedClassCode = state.settings.cloudSyncClassCode,
+                savedToken = state.settings.cloudSyncToken,
+                lastSyncAt = state.settings.lastCloudSyncAt,
+                syncStatus = state.cloudSyncStatus,
+                onSaveSyncConfig = onSaveCloudSyncConfig,
+                onPushSync = onPushCloudSync,
+                onPullSync = onPullCloudSync
+            )
         }
         item {
             OutlinedTextField(
@@ -630,3 +731,205 @@ private fun TeacherRosterTab(
         }
     }
 }
+
+@Composable
+private fun TeacherClassesAndAnalyticsTab(
+    state: ChemUiState,
+    isArabic: Boolean,
+    strings: AppStrings,
+    onNewClass: () -> Unit,
+    onEditClass: (TeacherClassEntity) -> Unit,
+    onDeleteClass: (Long) -> Unit,
+    onNewAssignment: () -> Unit,
+    onEditAssignment: (TeacherAssignmentEntity) -> Unit,
+    onDeleteAssignment: (Long) -> Unit
+) {
+    val context = LocalContext.current
+    val unitAvgScores = remember(state.units, state.quizAttempts) {
+        state.units.map { unit ->
+            val attemptsForUnit = state.quizAttempts.filter { it.unitId == unit.id }
+            val avg = if (attemptsForUnit.isEmpty()) 0f else {
+                attemptsForUnit.map { if (it.totalQuestions == 0) 0f else (it.score * 100f) / it.totalQuestions }.average().toFloat()
+            }
+            "U${unit.orderIndex}" to avg
+        }
+    }
+    val submittedCount = state.assignments.count { it.isSubmitted }
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = MaterialTheme.shapes.medium
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (isArabic) "تحليلات أداء الوحدات والدرجات" else "Unit Quiz Analytics & Assignments Overview",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (isArabic)
+                            "الطلاب: ${state.students.size} • الواجبات المسلّمة: $submittedCount/${state.assignments.size} • الدروس المكتملة: ${state.completedLessonsCount}/${state.totalLessonsCount}"
+                        else
+                            "Students: ${state.students.size} • Submitted Assignments: $submittedCount/${state.assignments.size} • Lessons: ${state.completedLessonsCount}/${state.totalLessonsCount}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(110.dp)
+                            .padding(top = 6.dp)
+                    ) {
+                        val barCount = unitAvgScores.size.coerceAtLeast(1)
+                        val slotW = size.width / barCount
+                        val barW = slotW * 0.5f
+                        unitAvgScores.forEachIndexed { idx, (_, avgPct) ->
+                            val x = idx * slotW + (slotW - barW) / 2f
+                            drawRect(
+                                color = trackColor,
+                                topLeft = Offset(x, 4f),
+                                size = Size(barW, size.height - 8f)
+                            )
+                            val fillH = ((avgPct / 100f) * (size.height - 8f)).coerceAtLeast(6f)
+                            val barColor: Color = if (avgPct >= 75f) ChemEmerald else primaryColor
+                            drawRect(
+                                color = barColor,
+                                topLeft = Offset(x, size.height - 4f - fillH),
+                                size = Size(barW, fillH)
+                            )
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
+                        unitAvgScores.forEach { (label, avg) ->
+                            Text(
+                                text = "$label (${avg.toInt()}%)",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = JetBrainsMonoFamily
+                            )
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            val csv = CsvExportHelper.buildStudentProgressCsv(
+                                students = state.students,
+                                attempts = state.quizAttempts,
+                                assignments = state.assignments
+                            )
+                            val res = CsvExportHelper.exportAndShareCsv(context, "ChemistryUniverse_Grades", csv)
+                            Toast.makeText(
+                                context,
+                                if (res.isSuccess) (if (isArabic) "تم تصدير ملف الدرجات CSV" else "Grades CSV exported")
+                                else (if (isArabic) "تعذر تصدير CSV" else "CSV export failed"),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("teacher_export_csv_btn")
+                    ) {
+                        Icon(Icons.Default.TableView, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.size(8.dp))
+                        Text(if (isArabic) "تصدير الدرجات والتحليلات (Excel CSV)" else "Export Grades & Analytics (CSV)")
+                    }
+                }
+            }
+        }
+
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = if (isArabic) "الشعب الصفية (${state.teacherClasses.size})" else "Classroom Sections (${state.teacherClasses.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                OutlinedButton(onClick = onNewClass, modifier = Modifier.testTag("teacher_add_class_btn")) {
+                    Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(4.dp))
+                    Text(if (isArabic) "إضافة صف" else "Add Class")
+                }
+            }
+        }
+
+        items(state.teacherClasses, key = { "cls_${it.id}" }) { cls ->
+            Card(shape = MaterialTheme.shapes.medium, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("${cls.className} • ${cls.gradeSection}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (isArabic) "الرمز: ${cls.joinCode} | ${cls.announcementText}" else "Code: ${cls.joinCode} | ${cls.announcementText}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Row {
+                        IconButton(onClick = { onEditClass(cls) }) { Icon(Icons.Default.Edit, contentDescription = strings.editLesson) }
+                        if (state.teacherClasses.size > 1) {
+                            IconButton(onClick = { onDeleteClass(cls.id) }) { Icon(Icons.Default.Delete, contentDescription = strings.deleteLesson, tint = MaterialTheme.colorScheme.error) }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = if (isArabic) "الواجبات والتمايز (${state.assignments.size})" else "Differentiated Assignments (${state.assignments.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Button(onClick = onNewAssignment, modifier = Modifier.testTag("teacher_add_assignment_btn")) {
+                    Icon(Icons.Default.Assignment, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(4.dp))
+                    Text(if (isArabic) "واجب جديد" else "New Task")
+                }
+            }
+        }
+
+        items(state.assignments, key = { "asg_${it.id}" }) { task ->
+            Card(shape = MaterialTheme.shapes.medium, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = if (isArabic) task.titleAr else task.titleEn,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "${task.differentiationTrack} • ${task.dueDateText} • ${if (task.isSubmitted) (if (isArabic) "مُسلّم" else "Submitted") else (if (isArabic) "معلّق" else "Pending")}" +
+                                if (task.teacherGrade.isNotBlank()) " • ${task.teacherGrade}" else "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (task.isSubmitted) ChemEmerald else MaterialTheme.colorScheme.primary
+                        )
+                        if (task.studentSubmissionText.isNotBlank()) {
+                            Text(
+                                text = (if (isArabic) "إجابة: " else "Ans: ") + task.studentSubmissionText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Row {
+                        IconButton(onClick = { onEditAssignment(task) }) { Icon(Icons.Default.Edit, contentDescription = strings.editLesson) }
+                        IconButton(onClick = { onDeleteAssignment(task.id) }) { Icon(Icons.Default.Delete, contentDescription = strings.deleteLesson, tint = MaterialTheme.colorScheme.error) }
+                    }
+                }
+            }
+        }
+    }
+}
+

@@ -36,8 +36,14 @@ interface LessonDao {
     @Query("SELECT COUNT(*) FROM lessons")
     suspend fun countLessons(): Int
 
+    @Query("SELECT id FROM lessons")
+    suspend fun getAllIds(): List<String>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(lessons: List<LessonEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertMissing(lessons: List<LessonEntity>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertLesson(lesson: LessonEntity)
@@ -80,6 +86,9 @@ interface QuizQuestionDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(questions: List<QuizQuestionEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertMissing(questions: List<QuizQuestionEntity>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertQuestion(question: QuizQuestionEntity)
@@ -172,5 +181,95 @@ interface LocalChatDao {
     suspend fun insertAll(msgs: List<LocalChatMessageEntity>)
 
     @Query("DELETE FROM local_chat_messages")
+    suspend fun clearAll()
+}
+
+@Dao
+interface LessonStudyNoteDao {
+    @Query("SELECT * FROM lesson_study_notes")
+    fun observeAllNotes(): Flow<List<LessonStudyNoteEntity>>
+
+    @Query("SELECT * FROM lesson_study_notes WHERE lessonId = :lessonId LIMIT 1")
+    suspend fun getByLessonId(lessonId: String): LessonStudyNoteEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(note: LessonStudyNoteEntity)
+
+    @Query("DELETE FROM lesson_study_notes")
+    suspend fun clearAll()
+}
+
+@Dao
+interface GameScoreDao {
+    @Query("SELECT * FROM game_scores")
+    fun observeAllScores(): Flow<List<GameScoreEntity>>
+
+    @Query("SELECT * FROM game_scores WHERE gameId = :gameId LIMIT 1")
+    suspend fun getByGameId(gameId: String): GameScoreEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(score: GameScoreEntity)
+
+    @Query("DELETE FROM game_scores")
+    suspend fun clearAll()
+}
+
+@Dao
+interface TeacherAssignmentDao {
+    @Query("SELECT * FROM teacher_assignments ORDER BY updatedAt DESC")
+    fun observeAllAssignments(): Flow<List<TeacherAssignmentEntity>>
+
+    @Query("SELECT COUNT(*) FROM teacher_assignments")
+    suspend fun countAssignments(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(assignment: TeacherAssignmentEntity): Long
+
+    @Query("DELETE FROM teacher_assignments WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM teacher_assignments")
+    suspend fun clearAll()
+}
+
+@Dao
+interface TeacherClassDao {
+    @Query("SELECT * FROM teacher_classes ORDER BY id ASC")
+    fun observeAllClasses(): Flow<List<TeacherClassEntity>>
+
+    @Query("SELECT COUNT(*) FROM teacher_classes")
+    suspend fun countClasses(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: TeacherClassEntity): Long
+
+    @Query("DELETE FROM teacher_classes WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM teacher_classes")
+    suspend fun clearAll()
+}
+
+@Dao
+interface SavedCertificateDao {
+    @Query("SELECT * FROM saved_certificates ORDER BY issuedAt DESC")
+    fun observeAllCertificates(): Flow<List<SavedCertificateEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(cert: SavedCertificateEntity)
+
+    @Query("DELETE FROM saved_certificates")
+    suspend fun clearAll()
+}
+
+@Dao
+interface DailyChallengeDao {
+    @Query("SELECT * FROM daily_challenge_logs ORDER BY completedAt DESC")
+    fun observeAllLogs(): Flow<List<DailyChallengeLogEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(log: DailyChallengeLogEntity)
+
+    @Query("DELETE FROM daily_challenge_logs")
     suspend fun clearAll()
 }

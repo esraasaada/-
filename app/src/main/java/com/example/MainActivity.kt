@@ -1,6 +1,5 @@
 package com.example
 
-import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -47,6 +46,8 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -54,13 +55,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,17 +86,22 @@ import androidx.navigation.compose.rememberNavController
 import com.example.ui.ChemViewModel
 import com.example.ui.components.AnimatedMoleculeBackdrop
 import com.example.ui.i18n.stringsFor
+import com.example.ui.screens.AiTeacherScreen
+import com.example.ui.screens.AnimatedChemSplash
 import com.example.ui.screens.BadgesCertificatesScreen
 import com.example.ui.screens.ChatScreen
+import com.example.ui.screens.ChemToolsScreen
 import com.example.ui.screens.HomeDashboardScreen
 import com.example.ui.screens.LabReportScreen
 import com.example.ui.screens.LearnScreen
 import com.example.ui.screens.MoreHubScreen
 import com.example.ui.screens.QuizScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.StudentDashboardScreen
 import com.example.ui.screens.TeacherScreen
 import com.example.ui.screens.VirtualLabScreen
 import com.example.ui.screens.WelcomeScreen
+import com.example.ui.screens.games.GameCityScreen
 import com.example.ui.theme.ChemUniverseTheme
 
 object ChemRoutes {
@@ -108,6 +115,10 @@ object ChemRoutes {
     const val TEACHER = "teacher"
     const val CHAT = "chat"
     const val SETTINGS = "settings"
+    const val GAMES = "games"
+    const val AI_TEACHER = "ai_teacher"
+    const val TOOLS = "tools"
+    const val STUDENT_DASH = "student_dash"
 }
 
 class MainActivity : ComponentActivity() {
@@ -141,13 +152,20 @@ fun ChemistryUniverseApp(viewModel: ChemViewModel = viewModel()) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val context = LocalContext.current
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: ChemRoutes.HOME
 
+    var showSplash by rememberSaveable { mutableStateOf(true) }
     var showAudioSheet by remember { mutableStateOf(false) }
     var quizUnitScope by remember { mutableStateOf("all") }
+    var labExperimentScope by remember { mutableStateOf<String?>(null) }
+    var showTeacherPinDialog by remember { mutableStateOf(false) }
+    var pendingTeacherAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    LaunchedEffect(currentRoute) {
+        viewModel.stopAudio()
+    }
 
     fun navigateTopTab(route: String) {
         navController.navigate(route) {
@@ -157,11 +175,31 @@ fun ChemistryUniverseApp(viewModel: ChemViewModel = viewModel()) {
         }
     }
 
+    fun requestTeacherAccess(action: () -> Unit) {
+        if (state.settings.teacherLockEnabled && !state.settings.isTeacherMode) {
+            pendingTeacherAction = action
+            showTeacherPinDialog = true
+        } else {
+            action()
+        }
+    }
+
     CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
         ChemUniverseTheme(
             darkTheme = state.settings.isDarkMode,
-            isArabic = isArabic
+            isArabic = isArabic,
+            highContrast = state.settings.highContrastMode,
+            fontScale = state.settings.fontScale
         ) {
+            if (showSplash) {
+                AnimatedChemSplash(
+                    isArabic = isArabic,
+                    animationsEnabled = state.settings.animationsEnabled,
+                    onFinished = { showSplash = false }
+                )
+                return@ChemUniverseTheme
+            }
+
             if (!state.settings.hasCompletedOnboarding) {
                 WelcomeScreen(
                     state = state,
@@ -169,9 +207,7 @@ fun ChemistryUniverseApp(viewModel: ChemViewModel = viewModel()) {
                     onToggleLanguage = viewModel::toggleLanguage,
                     onToggleTheme = { viewModel.setDarkMode(!state.settings.isDarkMode) },
                     onEnterStudent = { viewModel.completeOnboarding(asTeacher = false) },
-                    onEnterTeacher = {
-                        viewModel.completeOnboarding(asTeacher = true)
-                    }
+                    onEnterTeacher = { viewModel.completeOnboarding(asTeacher = true) }
                 )
                 return@ChemUniverseTheme
             }
@@ -218,8 +254,14 @@ fun ChemistryUniverseApp(viewModel: ChemViewModel = viewModel()) {
                                     selected = state.settings.isTeacherMode,
                                     onClick = {
                                         val next = !state.settings.isTeacherMode
-                                        viewModel.setTeacherMode(next)
-                                        if (next) navController.navigate(ChemRoutes.TEACHER)
+                                        if (next) {
+                                            requestTeacherAccess {
+                                                viewModel.setTeacherMode(true)
+                                                navController.navigate(ChemRoutes.TEACHER)
+                                            }
+                                        } else {
+                                            viewModel.setTeacherMode(false)
+                                        }
                                     },
                                     label = {
                                         Text(
@@ -327,7 +369,7 @@ fun ChemistryUniverseApp(viewModel: ChemViewModel = viewModel()) {
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .widthIn(max = 840.dp)
+                                        .widthIn(max = 880.dp)
                                         .fillMaxSize()
                                 ) {
                                     NavHost(
@@ -353,11 +395,22 @@ fun ChemistryUniverseApp(viewModel: ChemViewModel = viewModel()) {
                                                     quizUnitScope = "all"
                                                     navigateTopTab(ChemRoutes.QUIZ)
                                                 },
+                                                onNavigateGames = { navController.navigate(ChemRoutes.GAMES) },
+                                                onNavigateAiTeacher = { navController.navigate(ChemRoutes.AI_TEACHER) },
+                                                onNavigateTools = { navController.navigate(ChemRoutes.TOOLS) },
+                                                onNavigateStudentDash = { navController.navigate(ChemRoutes.STUDENT_DASH) },
                                                 onNavigateReports = { navController.navigate(ChemRoutes.REPORTS) },
                                                 onNavigateBadges = { navController.navigate(ChemRoutes.BADGES) },
-                                                onNavigateTeacher = { navController.navigate(ChemRoutes.TEACHER) },
+                                                onNavigateTeacher = {
+                                                    requestTeacherAccess {
+                                                        viewModel.setTeacherMode(true)
+                                                        navController.navigate(ChemRoutes.TEACHER)
+                                                    }
+                                                },
                                                 onNavigateChat = { navController.navigate(ChemRoutes.CHAT) },
                                                 onNavigateSettings = { navController.navigate(ChemRoutes.SETTINGS) },
+                                                onSpeakText = viewModel::speakText,
+                                                onAnswerDailyChallenge = viewModel::logDailyChallenge,
                                                 onRefreshConnectivity = { viewModel.refreshConnectivity() }
                                             )
                                         }
@@ -368,6 +421,12 @@ fun ChemistryUniverseApp(viewModel: ChemViewModel = viewModel()) {
                                                 onSelectUnitFilter = viewModel::setUnitFilter,
                                                 onToggleComplete = viewModel::toggleLessonCompletion,
                                                 onActivityComplete = viewModel::completeLessonActivity,
+                                                onSaveStudyNote = viewModel::saveStudyNote,
+                                                onMarkLessonOpened = viewModel::setLastOpenedLessonId,
+                                                onOpenVirtualLab = { lessonOrUnitId ->
+                                                    labExperimentScope = mapLessonOrUnitToExperimentId(lessonOrUnitId)
+                                                    navigateTopTab(ChemRoutes.LAB)
+                                                },
                                                 onSpeakText = viewModel::speakText,
                                                 onPauseAudio = viewModel::pauseOrResumeAudio,
                                                 onReplayAudio = viewModel::replayAudio,
@@ -376,13 +435,15 @@ fun ChemistryUniverseApp(viewModel: ChemViewModel = viewModel()) {
                                                 onStartUnitQuiz = { unitId ->
                                                     quizUnitScope = unitId
                                                     navigateTopTab(ChemRoutes.QUIZ)
-                                                }
+                                                },
+                                                onOpenCertificates = { navController.navigate(ChemRoutes.BADGES) }
                                             )
                                         }
                                         composable(ChemRoutes.LAB) {
                                             VirtualLabScreen(
                                                 state = state,
                                                 strings = strings,
+                                                initialExperimentId = labExperimentScope,
                                                 onUpdateLab = viewModel::updateVirtualLab,
                                                 onCreateLabReport = { reportDraft ->
                                                     viewModel.setReportDraft(reportDraft)
@@ -401,17 +462,74 @@ fun ChemistryUniverseApp(viewModel: ChemViewModel = viewModel()) {
                                                 onSetPerQuestionTimer = viewModel::setPerQuestionTimer,
                                                 onRecordAttempt = viewModel::recordQuizAttempt,
                                                 onSpeakText = viewModel::speakText,
-                                                onPlayFeedback = viewModel::playFeedback
+                                                onPlayFeedback = viewModel::playFeedback,
+                                                onOpenUnit = { unitId ->
+                                                    viewModel.setUnitFilter(unitId)
+                                                    navigateTopTab(ChemRoutes.LEARN)
+                                                }
                                             )
                                         }
                                         composable(ChemRoutes.MORE) {
                                             MoreHubScreen(
+                                                isArabic = isArabic,
                                                 strings = strings,
+                                                onNavigateGames = { navController.navigate(ChemRoutes.GAMES) },
+                                                onNavigateAiTeacher = { navController.navigate(ChemRoutes.AI_TEACHER) },
+                                                onNavigateTools = { navController.navigate(ChemRoutes.TOOLS) },
+                                                onNavigateStudentDash = { navController.navigate(ChemRoutes.STUDENT_DASH) },
                                                 onNavigateReports = { navController.navigate(ChemRoutes.REPORTS) },
                                                 onNavigateBadges = { navController.navigate(ChemRoutes.BADGES) },
-                                                onNavigateTeacher = { navController.navigate(ChemRoutes.TEACHER) },
+                                                onNavigateTeacher = {
+                                                    requestTeacherAccess {
+                                                        viewModel.setTeacherMode(true)
+                                                        navController.navigate(ChemRoutes.TEACHER)
+                                                    }
+                                                },
                                                 onNavigateChat = { navController.navigate(ChemRoutes.CHAT) },
                                                 onNavigateSettings = { navController.navigate(ChemRoutes.SETTINGS) }
+                                            )
+                                        }
+                                        composable(ChemRoutes.GAMES) {
+                                            GameCityScreen(
+                                                state = state,
+                                                onRecordGameScore = viewModel::recordGameScore,
+                                                onSpeakText = viewModel::speakText,
+                                                onPlayFeedback = viewModel::playFeedback
+                                            )
+                                        }
+                                        composable(ChemRoutes.AI_TEACHER) {
+                                            AiTeacherScreen(
+                                                state = state,
+                                                onAskQuestion = viewModel::askAiTeacher,
+                                                onSetPreferCloudGemini = viewModel::setPreferCloudGemini,
+                                                onSpeakText = viewModel::speakText,
+                                                onOpenSuggestedRoute = { routeKey ->
+                                                    when (routeKey) {
+                                                        "tools" -> navController.navigate(ChemRoutes.TOOLS)
+                                                        "lab" -> navigateTopTab(ChemRoutes.LAB)
+                                                        "learn" -> navigateTopTab(ChemRoutes.LEARN)
+                                                        "quiz" -> navigateTopTab(ChemRoutes.QUIZ)
+                                                        "games" -> navController.navigate(ChemRoutes.GAMES)
+                                                        else -> navigateTopTab(ChemRoutes.LEARN)
+                                                    }
+                                                }
+                                            )
+                                        }
+                                        composable(ChemRoutes.TOOLS) {
+                                            ChemToolsScreen(isArabic = isArabic)
+                                        }
+                                        composable(ChemRoutes.STUDENT_DASH) {
+                                            StudentDashboardScreen(
+                                                state = state,
+                                                onSubmitAssignment = viewModel::submitAssignment,
+                                                onOpenUnit = { unitId ->
+                                                    viewModel.setUnitFilter(unitId)
+                                                    navigateTopTab(ChemRoutes.LEARN)
+                                                },
+                                                onOpenAiTeacher = { navController.navigate(ChemRoutes.AI_TEACHER) },
+                                                onSaveCloudSyncConfig = viewModel::setCloudSyncConfig,
+                                                onPushCloudSync = viewModel::syncPushToCloud,
+                                                onPullCloudSync = viewModel::syncPullFromCloud
                                             )
                                         }
                                         composable(ChemRoutes.REPORTS) {
@@ -428,7 +546,8 @@ fun ChemistryUniverseApp(viewModel: ChemViewModel = viewModel()) {
                                                 state = state,
                                                 strings = strings,
                                                 onUpdateStudentName = viewModel::setStudentName,
-                                                onUpdateTeacherName = viewModel::setTeacherName
+                                                onUpdateTeacherName = viewModel::setTeacherName,
+                                                onSaveCertificateRecord = viewModel::saveCertificateRecord
                                             )
                                         }
                                         composable(ChemRoutes.TEACHER) {
@@ -448,7 +567,14 @@ fun ChemistryUniverseApp(viewModel: ChemViewModel = viewModel()) {
                                                 onSaveStudent = viewModel::saveStudent,
                                                 onSelectStudent = viewModel::selectStudent,
                                                 onDeleteStudent = viewModel::deleteStudent,
+                                                onSaveClass = viewModel::saveClass,
+                                                onDeleteClass = viewModel::deleteClass,
+                                                onSaveAssignment = viewModel::saveAssignment,
+                                                onDeleteAssignment = viewModel::deleteAssignment,
                                                 onUpdateTeacherName = viewModel::setTeacherName,
+                                                onSaveCloudSyncConfig = viewModel::setCloudSyncConfig,
+                                                onPushCloudSync = viewModel::syncPushToCloud,
+                                                onPullCloudSync = viewModel::syncPullFromCloud,
                                                 onOpenReportEditor = { report ->
                                                     viewModel.setReportDraft(report)
                                                     navController.navigate(ChemRoutes.REPORTS)
@@ -469,6 +595,10 @@ fun ChemistryUniverseApp(viewModel: ChemViewModel = viewModel()) {
                                                 strings = strings,
                                                 onToggleLanguage = viewModel::toggleLanguage,
                                                 onSetDarkMode = viewModel::setDarkMode,
+                                                onSetHighContrast = viewModel::setHighContrastMode,
+                                                onSetFontScale = viewModel::setFontScale,
+                                                onSetSimplifiedReading = viewModel::setSimplifiedReadingMode,
+                                                onSetExtraQuizTime = viewModel::setExtraQuizTimeMultiplier,
                                                 onSetMusicMuted = viewModel::setMusicMuted,
                                                 onSetMusicVolume = viewModel::setMusicVolume,
                                                 onSetVoiceMuted = viewModel::setVoiceMuted,
@@ -481,8 +611,14 @@ fun ChemistryUniverseApp(viewModel: ChemViewModel = viewModel()) {
                                                 onSetSfxVolume = viewModel::setSfxVolume,
                                                 onSetConfetti = viewModel::setConfettiEnabled,
                                                 onSetAnimations = viewModel::setAnimationsEnabled,
+                                                onSetPreferCloudGemini = viewModel::setPreferCloudGemini,
+                                                onSaveCloudSyncConfig = viewModel::setCloudSyncConfig,
+                                                onPushCloudSync = viewModel::syncPushToCloud,
+                                                onPullCloudSync = viewModel::syncPullFromCloud,
                                                 onReopenWelcome = viewModel::reopenOnboarding,
-                                                onResetData = viewModel::resetAllLocalData
+                                                onResetData = viewModel::resetAllLocalData,
+                                                onSetTeacherLockEnabled = viewModel::setTeacherLockEnabled,
+                                                onSetTeacherPinCode = viewModel::setTeacherPinCode
                                             )
                                         }
                                     }
@@ -490,34 +626,6 @@ fun ChemistryUniverseApp(viewModel: ChemViewModel = viewModel()) {
                             }
                         }
                     }
-                }
-
-                if (state.missingArabicVoiceAlert) {
-                    AlertDialog(
-                        onDismissRequest = viewModel::dismissMissingArabicAlert,
-                        title = { Text(strings.missingArabicVoiceTitle) },
-                        text = { Text(strings.missingArabicVoiceBody) },
-                        confirmButton = {
-                            Button(
-                                onClick = {
-                                    viewModel.dismissMissingArabicAlert()
-                                    runCatching {
-                                        val intent = Intent("com.android.settings.TTS_SETTINGS").apply {
-                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        }
-                                        context.startActivity(intent)
-                                    }
-                                }
-                            ) {
-                                Text(strings.openTtsSettingsBtn)
-                            }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = viewModel::dismissMissingArabicAlert) {
-                                Text(strings.cancel)
-                            }
-                        }
-                    )
                 }
 
                 if (showAudioSheet) {
@@ -554,10 +662,10 @@ fun ChemistryUniverseApp(viewModel: ChemViewModel = viewModel()) {
                             Slider(value = state.settings.sfxVolume, onValueChange = viewModel::setSfxVolume, valueRange = 0f..1f)
 
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                androidx.compose.material3.OutlinedButton(onClick = { viewModel.previewEnglishVoice() }, modifier = Modifier.weight(1f)) {
+                                OutlinedButton(onClick = { viewModel.previewEnglishVoice() }, modifier = Modifier.weight(1f)) {
                                     Text("Preview EN", maxLines = 1)
                                 }
-                                androidx.compose.material3.OutlinedButton(onClick = { viewModel.previewArabicVoice() }, modifier = Modifier.weight(1f)) {
+                                OutlinedButton(onClick = { viewModel.previewArabicVoice() }, modifier = Modifier.weight(1f)) {
                                     Text("Preview AR", maxLines = 1)
                                 }
                             }
@@ -569,7 +677,98 @@ fun ChemistryUniverseApp(viewModel: ChemViewModel = viewModel()) {
                         }
                     }
                 }
+                if (showTeacherPinDialog) {
+                    var pinEntry by remember { mutableStateOf("") }
+                    var pinErr by remember { mutableStateOf(false) }
+                    AlertDialog(
+                        onDismissRequest = {
+                            showTeacherPinDialog = false
+                            pendingTeacherAction = null
+                        },
+                        title = { Text(if (isArabic) "أدخل رمز PIN للمعلم" else "Enter Teacher PIN") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = if (isArabic) "هذه اللوحة محمية برمز سري خاص بالمعلم." else "Teacher Studio is protected by your PIN code.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                OutlinedTextField(
+                                    value = pinEntry,
+                                    onValueChange = {
+                                        if (it.length <= 8 && it.all(Char::isDigit)) {
+                                            pinEntry = it
+                                            pinErr = false
+                                        }
+                                    },
+                                    label = { Text("PIN") },
+                                    singleLine = true,
+                                    isError = pinErr
+                                )
+                                if (pinErr) {
+                                    Text(
+                                        text = if (isArabic) "الرمز غير صحيح، حاول مرة أخرى." else "Incorrect PIN, please try again.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            Button(onClick = {
+                                if (pinEntry == state.settings.teacherPinCode) {
+                                    showTeacherPinDialog = false
+                                    val act = pendingTeacherAction
+                                    pendingTeacherAction = null
+                                    act?.invoke()
+                                } else {
+                                    pinErr = true
+                                    viewModel.playFeedback(false)
+                                }
+                            }) { Text(if (isArabic) "دخول" else "Unlock") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = {
+                                showTeacherPinDialog = false
+                                pendingTeacherAction = null
+                            }) { Text(strings.cancel) }
+                        }
+                    )
+                }
             }
         }
     }
 }
+
+private fun mapLessonOrUnitToExperimentId(lessonOrUnitId: String): String = when (lessonOrUnitId) {
+    "u1_l1" -> "atom_isotopes_lab"
+    "u1_l2" -> "electron_config_lab"
+    "u1_l3" -> "periodic_trends_lab"
+    "u1_l4" -> "flame_test_spectra"
+    "u1_l5" -> "periodic_trends_lab"
+    "u2_l1" -> "ionic_covalent_lab"
+    "u2_l2" -> "vsepr_shapes_lab"
+    "u2_l3" -> "imf_boiling_lab"
+    "u2_l4" -> "electrolyte_conductivity"
+    "u2_l5" -> "crystal_lattice_melt"
+    "u3_l1" -> "conservation_balance_lab"
+    "u3_l2" -> "single_replacement_series"
+    "u3_l3" -> "limiting_reactant_balloon"
+    "u3_l4" -> "physical_chemical_changes_lab"
+    "u3_l5" -> "limiting_reactant_balloon"
+    "u4_l1" -> "indicators_dissolving"
+    "u4_l2" -> "vinegar_baking_soda"
+    "u4_l3", "u4_l5" -> "titration_burette"
+    "u4_l4" -> "ph_dilution_series"
+    "u5_l1" -> "boyles_law_piston"
+    "u5_l2" -> "calorimetry_exo_endo"
+    "u5_l3" -> "catalyst_energy_hill"
+    "u5_l4" -> "charles_law_balloon"
+    "u5_l5" -> "reversible_equilibrium"
+    "unit_1" -> "flame_test_spectra"
+    "unit_2" -> "electrolyte_conductivity"
+    "unit_3" -> "double_replacement_precip"
+    "unit_4" -> "titration_burette"
+    "unit_5" -> "boyles_law_piston"
+    else -> "vinegar_baking_soda"
+}
+

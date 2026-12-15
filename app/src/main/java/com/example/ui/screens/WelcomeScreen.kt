@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.domain.model.TeacherAttribution
 import com.example.ui.ChemUiState
 import com.example.ui.components.AnimatedAtomBadge
 import com.example.ui.components.AnimatedMoleculeBackdrop
@@ -170,6 +171,21 @@ fun WelcomeScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                    shape = RoundedCornerShape(50.dp)
+                ) {
+                    Text(
+                        text = if (isArabic) "${TeacherAttribution.NAME_AR} • ${TeacherAttribution.NAME_EN}"
+                        else "${TeacherAttribution.NAME_EN} • ${TeacherAttribution.NAME_AR}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                }
+
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -184,11 +200,11 @@ fun WelcomeScreen(
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         Image(
-                            painter = painterResource(id = R.drawable.img_welcome_students_light_1796294246271),
+                            painter = painterResource(id = R.drawable.img_ebook_cover_3d),
                             contentDescription = if (isArabic) {
-                                "طالب وطالبة في الصف العاشر ببشرة فاتحة يرتديان المعطف المخبري ونظارات السلامة مع قوارير زجاجية ونماذج ذرية"
+                                "مشهد ثلاثي الأبعاد لمعلم الكيمياء وطالب وطالبة محتشمة بالحجاب يستكشفان كتاب الكيمياء التفاعلي والذرات والجزيئات"
                             } else {
-                                "Friendly Grade 10 students in lab coats and safety goggles exploring chemistry flasks and molecules"
+                                "3D cartoon chemistry teacher, male student, and modest hijab female student exploring an interactive digital chemistry textbook with glowing atoms and molecules"
                             },
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()

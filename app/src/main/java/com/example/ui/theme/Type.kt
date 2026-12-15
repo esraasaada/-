@@ -27,64 +27,65 @@ val JetBrainsMonoFamily = FontFamily(
     Font(R.font.jetbrains_mono, FontWeight.Bold)
 )
 
-fun chemTypography(isArabic: Boolean): Typography {
+fun chemTypography(isArabic: Boolean, fontScale: Float = 1.0f): Typography {
     val displayFamily = if (isArabic) CairoFamily else OutfitFamily
     val bodyFamily = CairoFamily
+    val scale = fontScale.coerceIn(0.85f, 1.40f)
 
     return Typography(
         displaySmall = TextStyle(
             fontFamily = displayFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 30.sp,
-            lineHeight = 38.sp
+            fontSize = (30 * scale).sp,
+            lineHeight = (38 * scale).sp
         ),
         headlineMedium = TextStyle(
             fontFamily = displayFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 24.sp,
-            lineHeight = 32.sp
+            fontSize = (24 * scale).sp,
+            lineHeight = (32 * scale).sp
         ),
         headlineSmall = TextStyle(
             fontFamily = displayFamily,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 20.sp,
-            lineHeight = 28.sp
+            fontSize = (20 * scale).sp,
+            lineHeight = (28 * scale).sp
         ),
         titleLarge = TextStyle(
             fontFamily = displayFamily,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 18.sp,
-            lineHeight = 26.sp
+            fontSize = (18 * scale).sp,
+            lineHeight = (26 * scale).sp
         ),
         titleMedium = TextStyle(
             fontFamily = displayFamily,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 16.sp,
-            lineHeight = 24.sp
+            fontSize = (16 * scale).sp,
+            lineHeight = (24 * scale).sp
         ),
         bodyLarge = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Normal,
-            fontSize = 15.sp,
-            lineHeight = 23.sp
+            fontSize = (15 * scale).sp,
+            lineHeight = (23 * scale).sp
         ),
         bodyMedium = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Normal,
-            fontSize = 14.sp,
-            lineHeight = 20.sp
+            fontSize = (14 * scale).sp,
+            lineHeight = (20 * scale).sp
         ),
         labelLarge = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 13.sp,
-            lineHeight = 18.sp
+            fontSize = (13 * scale).sp,
+            lineHeight = (18 * scale).sp
         ),
         labelSmall = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Medium,
-            fontSize = 11.sp,
-            lineHeight = 16.sp
+            fontSize = (11 * scale).sp,
+            lineHeight = (16 * scale).sp
         )
     )
 }

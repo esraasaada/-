@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
 import android.content.Intent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,15 +18,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.SaveAlt
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -35,6 +42,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -52,11 +60,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.audio.VoiceDataStatus
+import com.example.data.ai.GeminiChemClient
 import com.example.data.preferences.VoiceLanguagePref
+import com.example.domain.model.TeacherAttribution
 import com.example.ui.ChemUiState
+import com.example.ui.components.CloudSyncPanel
 import com.example.ui.i18n.AppStrings
 import com.example.ui.theme.ChemAmber
 import com.example.ui.theme.ChemEmerald
+import com.example.utils.ChemBackupHelper
 
 @Composable
 fun SettingsScreen(
@@ -64,6 +76,10 @@ fun SettingsScreen(
     strings: AppStrings,
     onToggleLanguage: () -> Unit,
     onSetDarkMode: (Boolean) -> Unit,
+    onSetHighContrast: (Boolean) -> Unit,
+    onSetFontScale: (Float) -> Unit,
+    onSetSimplifiedReading: (Boolean) -> Unit,
+    onSetExtraQuizTime: (Float) -> Unit,
     onSetMusicMuted: (Boolean) -> Unit,
     onSetMusicVolume: (Float) -> Unit,
     onSetVoiceMuted: (Boolean) -> Unit,
@@ -76,15 +92,51 @@ fun SettingsScreen(
     onSetSfxVolume: (Float) -> Unit,
     onSetConfetti: (Boolean) -> Unit,
     onSetAnimations: (Boolean) -> Unit,
+    onSetPreferCloudGemini: (Boolean) -> Unit,
+    onSaveCloudSyncConfig: (url: String, classCode: String, token: String) -> Unit,
+    onPushCloudSync: () -> Unit,
+    onPullCloudSync: () -> Unit,
     onReopenWelcome: () -> Unit,
-    onResetData: () -> Unit
+    onResetData: () -> Unit,
+    onSetTeacherLockEnabled: (Boolean) -> Unit = {},
+    onSetTeacherPinCode: (String) -> Unit = {}
 ) {
     val s = state.settings
     val isArabic = s.language.isRtl
     val isDark = s.isDarkMode
     val context = LocalContext.current
     var confirmReset by remember { mutableStateOf(false) }
+    var backupStatusText by remember { mutableStateOf("") }
     val cardBorder = MaterialTheme.colorScheme.outline.copy(alpha = if (isDark) 0.4f else 0.55f)
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            val json = ChemBackupHelper.buildJsonBackup(
+                studentName = s.studentName,
+                teacherName = s.teacherName,
+                notes = state.studyNotes,
+                gameScores = state.gameScores,
+                quizAttempts = state.quizAttempts,
+                labReports = state.labReports,
+                assignments = state.assignments,
+                classCode = s.cloudSyncClassCode
+            )
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                }
+                true
+            }.getOrDefault(false)
+            backupStatusText = if (ok) {
+                ChemBackupHelper.parseBackupSummary(json).getOrNull() ?: "Saved"
+            } else {
+                if (isArabic) "تعذر حفظ النسخة الاحتياطية" else "Backup save failed"
+            }
+            Toast.makeText(context, backupStatusText, Toast.LENGTH_SHORT).show()
+        }
+    }
 
     fun openTtsSettings() {
         runCatching {
@@ -144,6 +196,49 @@ fun SettingsScreen(
                             onCheckedChange = onSetDarkMode,
                             modifier = Modifier.testTag("settings_dark_switch")
                         )
+                    }
+                }
+            }
+        }
+
+        // Accessibility & Inclusive Education (POD / SOD Support)
+        item {
+            Card(
+                modifier = Modifier.border(1.dp, cardBorder, MaterialTheme.shapes.medium),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.AccessibilityNew, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(
+                            if (isArabic) "إمكانية الوصول والتعليم الدامج (POD/SOD)" else "Accessibility & Inclusive Support",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (isArabic) "وضع التباين العالي" else "High Contrast Palette")
+                        Switch(checked = s.highContrastMode, onCheckedChange = onSetHighContrast)
+                    }
+
+                    Text("${if (isArabic) "حجم الخط" else "Font Size Scale"}: ${"%.2f".format(s.fontScale)}x", style = MaterialTheme.typography.labelLarge)
+                    Slider(value = s.fontScale, onValueChange = onSetFontScale, valueRange = 0.85f..1.40f)
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (isArabic) "وضع القراءة المبسطة افتراضياً" else "Default Simplified Reading")
+                        Switch(checked = s.simplifiedReadingMode, onCheckedChange = onSetSimplifiedReading)
+                    }
+
+                    Text(if (isArabic) "وقت الاختبار الإضافي (تسهيل)" else "Extra Quiz Timer Accommodation", style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(1.0f to "1.0x", 1.5f to "1.5x", 2.0f to "2.0x").forEach { (mult, label) ->
+                            FilterChip(
+                                selected = kotlin.math.abs(s.extraQuizTimeMultiplier - mult) < 0.05f,
+                                onClick = { onSetExtraQuizTime(mult) },
+                                label = { Text(label) }
+                            )
+                        }
                     }
                 }
             }
@@ -349,6 +444,156 @@ fun SettingsScreen(
                             onCheckedChange = onSetAnimations,
                             modifier = Modifier.testTag("settings_anim_switch")
                         )
+                    }
+                }
+            }
+        }
+
+        // Local JSON Backup & Teacher Credits
+        item {
+            Card(
+                modifier = Modifier.border(1.dp, cardBorder, MaterialTheme.shapes.medium),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.SaveAlt, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(if (isArabic) "نسخ احتياطي محلي (JSON)" else "Offline JSON Data Backup", fontWeight = FontWeight.Bold)
+                    }
+                    Text(
+                        text = if (isArabic) "احفظ نسخة من ملاحظاتك ونتائج الألعاب والاختبارات وتقارير المختبر على جهازك."
+                        else "Export your study notes, game scores, quiz attempts, and lab reports to a local JSON file.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedButton(
+                        onClick = { exportBackupLauncher.launch("ChemistryUniverse_Backup.json") },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.SaveAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text(if (isArabic) "تصدير نسخة احتياطية JSON" else "Export JSON Backup")
+                    }
+                    if (backupStatusText.isNotBlank()) {
+                        Text(backupStatusText, style = MaterialTheme.typography.labelSmall, color = ChemEmerald)
+                    }
+                }
+            }
+        }
+
+        // Cloud Classroom Sync & Gemini Cloud AI Controls
+        item {
+            val geminiReady = remember { GeminiChemClient.isApiKeyConfigured() }
+            Card(
+                modifier = Modifier.border(1.dp, cardBorder, MaterialTheme.shapes.medium),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(if (isArabic) "الذكاء الاصطناعي السحابي Gemini" else "Gemini Cloud AI Tutor", fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (geminiReady) {
+                                    if (isArabic) "مفتاح Gemini مهيأ في BuildConfig ✓" else "Gemini API key configured via BuildConfig ✓"
+                                } else {
+                                    if (isArabic) "أضف GEMINI_API_KEY في Secrets للتفعيل السحابي (يعمل محلياً بدون نت)" else "Add GEMINI_API_KEY in AI Studio Secrets for cloud AI (works offline locally)"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(checked = s.preferCloudGemini, onCheckedChange = onSetPreferCloudGemini)
+                    }
+                }
+            }
+            Spacer(Modifier.size(10.dp))
+            CloudSyncPanel(
+                isArabic = isArabic,
+                isDark = isDark,
+                isOnline = state.isOnline,
+                savedUrl = s.cloudSyncUrl,
+                savedClassCode = s.cloudSyncClassCode,
+                savedToken = s.cloudSyncToken,
+                lastSyncAt = s.lastCloudSyncAt,
+                syncStatus = state.cloudSyncStatus,
+                onSaveSyncConfig = onSaveCloudSyncConfig,
+                onPushSync = onPushCloudSync,
+                onPullSync = onPullCloudSync
+            )
+        }
+
+        item {
+            var pinDraft by remember(s.teacherPinCode) { mutableStateOf(s.teacherPinCode) }
+            Card(
+                modifier = Modifier.border(1.dp, cardBorder, MaterialTheme.shapes.medium),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Column {
+                                Text(if (isArabic) "قفل وضع المعلم برمز PIN" else "Teacher Mode PIN Lock", fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = if (isArabic) "تفعيل حماية دخول لوحة المعلم (الافتراضي: 2026)" else "Optional PIN protection for Teacher Studio (default: 2026)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = s.teacherLockEnabled,
+                            onCheckedChange = onSetTeacherLockEnabled,
+                            modifier = Modifier.testTag("settings_teacher_pin_switch")
+                        )
+                    }
+                    if (s.teacherLockEnabled) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = pinDraft,
+                                onValueChange = { if (it.length <= 8 && it.all(Char::isDigit)) pinDraft = it },
+                                label = { Text(if (isArabic) "رمز PIN (4-8 أرقام)" else "Teacher PIN (4-8 digits)") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(
+                                enabled = pinDraft.length >= 4,
+                                onClick = {
+                                    onSetTeacherPinCode(pinDraft)
+                                    Toast.makeText(
+                                        context,
+                                        if (isArabic) "تم تحديث رمز PIN للمعلم ✓" else "Teacher PIN updated ✓",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            ) {
+                                Text(if (isArabic) "حفظ" else "Save")
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.size(10.dp))
+            Card(
+                modifier = Modifier.border(1.dp, cardBorder, MaterialTheme.shapes.medium),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f))
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Default.School, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                    Column {
+                        Text(TeacherAttribution.HEADER_EN, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Text("${TeacherAttribution.NAME_EN}  |  ${TeacherAttribution.NAME_AR}", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }

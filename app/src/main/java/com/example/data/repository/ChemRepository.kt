@@ -1,17 +1,27 @@
 package com.example.data.repository
 
 import com.example.data.local.ChemDatabase
+import com.example.data.local.DailyChallengeLogEntity
+import com.example.data.local.GameScoreEntity
 import com.example.data.local.LabReportEntity
 import com.example.data.local.LessonEntity
 import com.example.data.local.LessonPlanEntity
+import com.example.data.local.LessonStudyNoteEntity
 import com.example.data.local.LocalChatMessageEntity
 import com.example.data.local.QuizAttemptEntity
 import com.example.data.local.QuizQuestionEntity
+import com.example.data.local.SavedCertificateEntity
 import com.example.data.local.StudentProfileEntity
+import com.example.data.local.TeacherAssignmentEntity
+import com.example.data.local.TeacherClassEntity
 import com.example.data.local.UnitEntity
 import com.example.data.local.VirtualLabProgressEntity
 import com.example.domain.model.ChemSeedData
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class ChemRepository(private val db: ChemDatabase) {
     val units: Flow<List<UnitEntity>> = db.unitDao().observeAllUnits()
@@ -24,18 +34,26 @@ class ChemRepository(private val db: ChemDatabase) {
     val students: Flow<List<StudentProfileEntity>> = db.studentProfileDao().observeAllStudents()
     val chatMessages: Flow<List<LocalChatMessageEntity>> = db.localChatDao().observeMessages()
 
+    // v4 New Flows
+    val studyNotes: Flow<List<LessonStudyNoteEntity>> = db.lessonStudyNoteDao().observeAllNotes()
+    val gameScores: Flow<List<GameScoreEntity>> = db.gameScoreDao().observeAllScores()
+    val assignments: Flow<List<TeacherAssignmentEntity>> = db.teacherAssignmentDao().observeAllAssignments()
+    val teacherClasses: Flow<List<TeacherClassEntity>> = db.teacherClassDao().observeAllClasses()
+    val savedCertificates: Flow<List<SavedCertificateEntity>> = db.savedCertificateDao().observeAllCertificates()
+    val dailyChallenges: Flow<List<DailyChallengeLogEntity>> = db.dailyChallengeDao().observeAllLogs()
+
+    /**
+     * Non-destructive upgrade & seeding: uses insertMissing (IGNORE) so existing user
+     * completions and custom edits are never wiped while newly introduced units, lessons,
+     * quiz items, classes, and assignments appear immediately on v3 -> v4 upgrade.
+     */
     suspend fun ensureSeeded() {
-        if (db.unitDao().countUnits() == 0) {
-            db.unitDao().insertAll(ChemSeedData.initialUnits)
-        }
-        if (db.lessonDao().countLessons() == 0) {
-            db.lessonDao().insertAll(ChemSeedData.initialLessons)
-        }
+        db.unitDao().insertAll(ChemSeedData.initialUnits)
+        db.lessonDao().insertMissing(ChemSeedData.initialLessons)
+        db.quizQuestionDao().insertMissing(ChemSeedData.initialQuizQuestions)
+
         if (db.lessonPlanDao().countPlans() == 0) {
             ChemSeedData.initialLessonPlans.forEach { db.lessonPlanDao().upsertPlan(it) }
-        }
-        if (db.quizQuestionDao().countQuestions() == 0) {
-            db.quizQuestionDao().insertAll(ChemSeedData.initialQuizQuestions)
         }
         if (db.labReportDao().countReports() == 0) {
             db.labReportDao().upsertReport(ChemSeedData.initialLabReport)
@@ -51,6 +69,12 @@ class ChemRepository(private val db: ChemDatabase) {
         if (db.localChatDao().countMessages() == 0) {
             db.localChatDao().insertAll(ChemSeedData.initialChatMessages)
         }
+        if (db.teacherClassDao().countClasses() == 0) {
+            ChemSeedData.initialClasses.forEach { db.teacherClassDao().upsert(it) }
+        }
+        if (db.teacherAssignmentDao().countAssignments() == 0) {
+            ChemSeedData.initialAssignments.forEach { db.teacherAssignmentDao().upsert(it) }
+        }
     }
 
     suspend fun resetAllData() {
@@ -63,6 +87,12 @@ class ChemRepository(private val db: ChemDatabase) {
         db.virtualLabDao().clearAll()
         db.studentProfileDao().clearAll()
         db.localChatDao().clearAll()
+        db.lessonStudyNoteDao().clearAll()
+        db.gameScoreDao().clearAll()
+        db.teacherAssignmentDao().clearAll()
+        db.teacherClassDao().clearAll()
+        db.savedCertificateDao().clearAll()
+        db.dailyChallengeDao().clearAll()
         ensureSeeded()
     }
 
@@ -106,6 +136,39 @@ class ChemRepository(private val db: ChemDatabase) {
         db.lessonDao().deleteLessonById(id)
     }
 
+    // Study Notes / Bookmarks / Highlights
+    suspend fun upsertStudyNote(note: LessonStudyNoteEntity) {
+        db.lessonStudyNoteDao().upsert(note.copy(updatedAt = System.currentTimeMillis()))
+    }
+
+    // Game Scores
+    suspend fun recordGameScore(
+        gameId: String,
+        difficulty: String,
+        score: Int,
+        maxScore: Int,
+        @Suppress("UNUSED_PARAMETER") timeTakenSeconds: Int
+    ) {
+        val existing = db.gameScoreDao().getByGameId(gameId)
+        val pct = if (maxScore > 0) (score * 100) / maxScore else 0
+        val stars = when {
+            pct >= 90 -> 3
+            pct >= 60 -> 2
+            score > 0 -> 1
+            else -> 0
+        }
+        db.gameScoreDao().upsert(
+            GameScoreEntity(
+                gameId = gameId,
+                bestScore = maxOf(existing?.bestScore ?: 0, score),
+                highestDifficulty = difficulty,
+                playCount = (existing?.playCount ?: 0) + 1,
+                starsEarned = maxOf(existing?.starsEarned ?: 0, stars),
+                lastPlayedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
     // Lesson Plans CRUD
     suspend fun upsertLessonPlan(plan: LessonPlanEntity) {
         db.lessonPlanDao().upsertPlan(plan.copy(updatedAt = System.currentTimeMillis()))
@@ -137,7 +200,7 @@ class ChemRepository(private val db: ChemDatabase) {
         db.labReportDao().deleteReportById(id)
     }
 
-    // Dual Virtual Labs
+    // Dual & 20-Experiment Virtual Labs
     suspend fun updateVirtualLabProgress(
         labId: String,
         transform: (VirtualLabProgressEntity) -> VirtualLabProgressEntity
@@ -160,6 +223,40 @@ class ChemRepository(private val db: ChemDatabase) {
         db.studentProfileDao().deleteStudentById(id)
     }
 
+    // Teacher Classes & Assignments
+    suspend fun upsertClass(teacherClass: TeacherClassEntity) {
+        db.teacherClassDao().upsert(teacherClass)
+    }
+
+    suspend fun deleteClass(id: Long) {
+        db.teacherClassDao().deleteById(id)
+    }
+
+    suspend fun upsertAssignment(assignment: TeacherAssignmentEntity) {
+        db.teacherAssignmentDao().upsert(assignment.copy(updatedAt = System.currentTimeMillis()))
+    }
+
+    suspend fun deleteAssignment(id: Long) {
+        db.teacherAssignmentDao().deleteById(id)
+    }
+
+    // Certificates & Daily Challenges
+    suspend fun saveCertificateRecord(cert: SavedCertificateEntity) {
+        db.savedCertificateDao().upsert(cert)
+    }
+
+    suspend fun logDailyChallenge(questionId: String, answeredCorrectly: Boolean, xpAwarded: Int) {
+        val todayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        db.dailyChallengeDao().upsert(
+            DailyChallengeLogEntity(
+                dateKey = todayKey,
+                questionId = questionId,
+                isCorrect = answeredCorrectly,
+                xpAwarded = xpAwarded
+            )
+        )
+    }
+
     // Local Chat
     suspend fun sendLocalMessage(senderName: String, senderRole: String, text: String) {
         if (text.isBlank()) return
@@ -170,5 +267,70 @@ class ChemRepository(private val db: ChemDatabase) {
                 messageText = text.trim()
             )
         )
+    }
+
+    suspend fun applyCloudSyncSnapshot(snapshot: com.example.utils.CloudSyncSnapshot): Int {
+        var mergedCount = 0
+
+        val existingNotes = db.lessonStudyNoteDao().observeAllNotes().first().associateBy { it.lessonId }
+        snapshot.studyNotes.forEach { incoming ->
+            val current = existingNotes[incoming.lessonId]
+            if (current == null || incoming.updatedAt > current.updatedAt) {
+                db.lessonStudyNoteDao().upsert(incoming)
+                mergedCount++
+            }
+        }
+
+        snapshot.gameScores.forEach { incoming ->
+            val current = db.gameScoreDao().getByGameId(incoming.gameId)
+            if (current == null || incoming.bestScore > current.bestScore || incoming.starsEarned > current.starsEarned) {
+                db.gameScoreDao().upsert(
+                    incoming.copy(
+                        bestScore = maxOf(current?.bestScore ?: 0, incoming.bestScore),
+                        starsEarned = maxOf(current?.starsEarned ?: 0, incoming.starsEarned),
+                        playCount = maxOf(current?.playCount ?: 0, incoming.playCount)
+                    )
+                )
+                mergedCount++
+            }
+        }
+
+        val existingAttempts = db.quizAttemptDao().observeAllAttempts().first()
+            .map { "${it.unitId}|${it.timestamp}|${it.score}" }
+            .toSet()
+        snapshot.quizAttempts.forEach { attempt ->
+            val key = "${attempt.unitId}|${attempt.timestamp}|${attempt.score}"
+            if (key !in existingAttempts) {
+                db.quizAttemptDao().insertAttempt(attempt.copy(id = 0))
+                mergedCount++
+            }
+        }
+
+        val existingReports = db.labReportDao().observeAllReports().first()
+            .map { "${it.title}|${it.dateText}|${it.studentName}" }
+            .toSet()
+        snapshot.labReports.forEach { report ->
+            val key = "${report.title}|${report.dateText}|${report.studentName}"
+            if (key !in existingReports) {
+                db.labReportDao().upsertReport(report.copy(id = 0))
+                mergedCount++
+            }
+        }
+
+        val existingAssignments = db.teacherAssignmentDao().observeAllAssignments().first()
+            .associateBy { "${it.titleEn}|${it.unitId}|${it.targetStudentName}" }
+        snapshot.assignments.forEach { incoming ->
+            val key = "${incoming.titleEn}|${incoming.unitId}|${incoming.targetStudentName}"
+            val current = existingAssignments[key]
+            if (current == null) {
+                db.teacherAssignmentDao().upsert(incoming.copy(id = 0))
+                mergedCount++
+            } else if (incoming.updatedAt > current.updatedAt) {
+                db.teacherAssignmentDao().upsert(incoming.copy(id = current.id))
+                mergedCount++
+            }
+        }
+
+        return mergedCount
     }
 }

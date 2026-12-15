@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -57,12 +58,14 @@ import com.example.data.local.QuizQuestionEntity
 import com.example.domain.model.InvestigationCatalog
 import com.example.ui.ChemUiState
 import com.example.ui.components.CelebrationConfettiOverlay
+import com.example.ui.components.QuizVisualDiagramCard
 import com.example.ui.i18n.AppStrings
 import com.example.ui.theme.ChemAcidRed
 import com.example.ui.theme.ChemAmber
 import com.example.ui.theme.ChemEmerald
 import com.example.ui.theme.JetBrainsMonoFamily
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 private enum class QuizPhase { CONFIG, ACTIVE, RESULTS }
 
@@ -86,11 +89,15 @@ fun QuizScreen(
         autoSubmitted: Boolean
     ) -> Unit,
     onSpeakText: (String) -> Unit,
-    onPlayFeedback: (Boolean) -> Unit
+    onPlayFeedback: (Boolean) -> Unit,
+    onOpenUnit: (String) -> Unit = {}
 ) {
     val isArabic = state.settings.language.isRtl
     var phase by rememberSaveable { mutableStateOf(QuizPhase.CONFIG) }
     var isTimedMode by rememberSaveable { mutableStateOf(true) }
+    var quizTypeTag by rememberSaveable { mutableStateOf("ASSESSMENT") } // PRE_TEST, POST_TEST, ASSESSMENT, ADAPTIVE
+    var dokFilter by rememberSaveable { mutableStateOf("ALL") } // ALL, DOK2, DOK3
+    var showMistakesOnly by rememberSaveable { mutableStateOf(false) }
     var selectedUnitId by rememberSaveable(initialUnitId) { mutableStateOf(initialUnitId) }
     var questions by remember { mutableStateOf<List<QuizQuestionEntity>>(emptyList()) }
     var currentIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -99,18 +106,27 @@ fun QuizScreen(
     val shortTextAnswers = remember { mutableStateMapOf<Int, String>() }
     val lockedQuestions = remember { mutableStateMapOf<Int, Boolean>() }
 
+    val timeMult = state.settings.extraQuizTimeMultiplier.coerceIn(1f, 2f)
+    val effectiveTotalSeconds = (state.settings.quizDurationSeconds * timeMult).roundToInt().coerceAtLeast(15)
+    val effectivePerQSeconds = if (state.settings.perQuestionTimerSeconds > 0) {
+        (state.settings.perQuestionTimerSeconds * timeMult).roundToInt()
+    } else 0
+
     // Monotonic clock deadlines so timers stay accurate across pauses/screen changes
     var quizDeadlineMs by rememberSaveable { mutableLongStateOf(0L) }
     var quizStartMs by rememberSaveable { mutableLongStateOf(0L) }
     var questionDeadlineMs by rememberSaveable { mutableLongStateOf(0L) }
-    var remainingSeconds by rememberSaveable { mutableIntStateOf(state.settings.quizDurationSeconds) }
-    var qRemainingSeconds by rememberSaveable { mutableIntStateOf(state.settings.perQuestionTimerSeconds) }
+    var remainingSeconds by rememberSaveable { mutableIntStateOf(effectiveTotalSeconds) }
+    var qRemainingSeconds by rememberSaveable { mutableIntStateOf(effectivePerQSeconds) }
     var autoSubmitted by rememberSaveable { mutableStateOf(false) }
     var showConfetti by remember { mutableStateOf(false) }
 
+    fun usesTextInput(q: QuizQuestionEntity): Boolean =
+        q.questionType == "SHORT_ANSWER" || q.optionsEn.isBlank()
+
     fun isQuestionCorrect(idx: Int): Boolean {
         val q = questions.getOrNull(idx) ?: return false
-        return if (q.questionType == "SHORT_ANSWER") {
+        return if (usesTextInput(q)) {
             val userText = InvestigationCatalog.normalizeChemAnswer(shortTextAnswers[idx] ?: "")
             val accepted = q.correctAnswer.split("|").map { InvestigationCatalog.normalizeChemAnswer(it) }
             userText.isNotBlank() && accepted.any { it == userText }
@@ -133,10 +149,10 @@ fun QuizScreen(
             selectedUnitId,
             uTitleEn,
             uTitleAr,
-            if (isTimedMode) "TIMED" else "PRACTICE",
+            if (isTimedMode) quizTypeTag else "PRACTICE",
             score,
             questions.size,
-            if (isTimedMode) state.settings.quizDurationSeconds else 0,
+            if (isTimedMode) effectiveTotalSeconds else 0,
             elapsed,
             timedOut
         )
@@ -154,14 +170,14 @@ fun QuizScreen(
                     submitNow(timedOut = true)
                     break
                 }
-                if (state.settings.perQuestionTimerSeconds > 0) {
+                if (effectivePerQSeconds > 0) {
                     val remQ = ((questionDeadlineMs - now + 999L) / 1000L).toInt().coerceAtLeast(0)
                     qRemainingSeconds = remQ
                     if (remQ <= 0) {
                         lockedQuestions[currentIndex] = true
                         if (currentIndex < questions.lastIndex) {
                             currentIndex += 1
-                            questionDeadlineMs = SystemClock.elapsedRealtime() + state.settings.perQuestionTimerSeconds * 1000L
+                            questionDeadlineMs = SystemClock.elapsedRealtime() + effectivePerQSeconds * 1000L
                         } else {
                             submitNow(timedOut = true)
                             break
@@ -194,19 +210,45 @@ fun QuizScreen(
                         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             Text(strings.quizConfigTitle, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 FilterChip(
-                                    selected = isTimedMode,
-                                    onClick = { isTimedMode = true },
+                                    selected = isTimedMode && quizTypeTag == "ASSESSMENT",
+                                    onClick = { isTimedMode = true; quizTypeTag = "ASSESSMENT" },
                                     label = { Text(strings.quizModeAssessment) },
                                     modifier = Modifier.testTag("quiz_mode_timed")
                                 )
                                 FilterChip(
                                     selected = !isTimedMode,
-                                    onClick = { isTimedMode = false },
+                                    onClick = { isTimedMode = false; quizTypeTag = "PRACTICE" },
                                     label = { Text(strings.quizModePractice) },
                                     modifier = Modifier.testTag("quiz_mode_practice")
                                 )
+                                FilterChip(
+                                    selected = isTimedMode && quizTypeTag == "PRE_TEST",
+                                    onClick = { isTimedMode = true; quizTypeTag = "PRE_TEST" },
+                                    label = { Text(if (isArabic) "اختبار قبلي" else "Pre-Test") }
+                                )
+                                FilterChip(
+                                    selected = isTimedMode && quizTypeTag == "POST_TEST",
+                                    onClick = { isTimedMode = true; quizTypeTag = "POST_TEST" },
+                                    label = { Text(if (isArabic) "اختبار بعدي" else "Post-Test") }
+                                )
+                                FilterChip(
+                                    selected = quizTypeTag == "ADAPTIVE",
+                                    onClick = { isTimedMode = true; quizTypeTag = "ADAPTIVE" },
+                                    label = { Text(if (isArabic) "تكيّفي ذكي" else "Adaptive") }
+                                )
+                            }
+
+                            Text(if (isArabic) "مستوى التفكير (DOK)" else "Depth of Knowledge Filter", style = MaterialTheme.typography.labelLarge)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    "ALL" to (if (isArabic) "الكل (DOK 1–3)" else "All (DOK 1–3)"),
+                                    "DOK2" to "DOK 2",
+                                    "DOK3" to (if (isArabic) "تحدي DOK 3" else "DOK 3 Challenge")
+                                ).forEach { (key, label) ->
+                                    FilterChip(selected = dokFilter == key, onClick = { dokFilter = key }, label = { Text(label) })
+                                }
                             }
 
                             Text(strings.selectUnitTopic, style = MaterialTheme.typography.labelLarge)
@@ -241,25 +283,60 @@ fun QuizScreen(
                                         )
                                     }
                                 }
+
+                                if (timeMult > 1.01f) {
+                                    Surface(color = ChemEmerald.copy(alpha = 0.14f), shape = RoundedCornerShape(10.dp)) {
+                                        Text(
+                                            text = if (isArabic) "الوقت الإضافي مفعل: ×$timeMult (${effectiveTotalSeconds}ث)"
+                                            else "Extra Time Accommodation Active: ×$timeMult (${effectiveTotalSeconds}s)",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = ChemEmerald,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(10.dp)
+                                        )
+                                    }
+                                }
                             }
 
                             Button(
                                 onClick = {
-                                    val pool = if (selectedUnitId == "all") state.quizQuestions
-                                    else state.quizQuestions.filter { it.unitId == selectedUnitId }
-                                    questions = pool.ifEmpty { state.quizQuestions }
+                                    val unitPool = (if (selectedUnitId == "all") state.quizQuestions
+                                    else state.quizQuestions.filter { it.unitId == selectedUnitId })
+                                        .distinctBy { it.id }
+                                    val dokFiltered = when (dokFilter) {
+                                        "DOK2" -> unitPool.filter { "DOK2" in it.explanationEn || "DOK2" in it.questionEn }
+                                        "DOK3" -> unitPool.filter { "DOK3" in it.explanationEn || "DOK3" in it.questionEn }
+                                        else -> unitPool
+                                    }
+                                    val basePool = dokFiltered.ifEmpty { unitPool.ifEmpty { state.quizQuestions.distinctBy { it.id } } }
+                                    questions = when (quizTypeTag) {
+                                        "PRE_TEST" -> basePool.take(6)
+                                        "ADAPTIVE" -> basePool.sortedByDescending {
+                                            when {
+                                                "DOK3" in it.explanationEn || it.questionType in listOf("STOICHIOMETRY", "EQUATION_BALANCE") -> 3
+                                                "DOK2" in it.explanationEn -> 2
+                                                else -> 1
+                                            }
+                                        }.take(12)
+                                        else -> {
+                                            val visuals = basePool.filter { it.id.startsWith("q_vis_") }
+                                            val others = (basePool - visuals.toSet()).shuffled()
+                                            (visuals + others).distinctBy { it.id }.take(15)
+                                        }
+                                    }
                                     selectedIndexAnswers.clear()
                                     shortTextAnswers.clear()
                                     lockedQuestions.clear()
                                     currentIndex = 0
                                     autoSubmitted = false
                                     showConfetti = false
+                                    showMistakesOnly = false
                                     val now = SystemClock.elapsedRealtime()
                                     quizStartMs = now
-                                    quizDeadlineMs = now + state.settings.quizDurationSeconds * 1000L
-                                    questionDeadlineMs = now + state.settings.perQuestionTimerSeconds * 1000L
-                                    remainingSeconds = state.settings.quizDurationSeconds
-                                    qRemainingSeconds = state.settings.perQuestionTimerSeconds
+                                    quizDeadlineMs = now + effectiveTotalSeconds * 1000L
+                                    questionDeadlineMs = now + effectivePerQSeconds * 1000L
+                                    remainingSeconds = effectiveTotalSeconds
+                                    qRemainingSeconds = effectivePerQSeconds
                                     phase = QuizPhase.ACTIVE
                                 },
                                 enabled = state.quizQuestions.isNotEmpty(),
@@ -277,7 +354,7 @@ fun QuizScreen(
                     val q = questions.getOrNull(currentIndex)
                     if (q != null) {
                         if (isTimedMode) {
-                            val totalSecs = state.settings.quizDurationSeconds.coerceAtLeast(1)
+                            val totalSecs = effectiveTotalSeconds.coerceAtLeast(1)
                             val timerColor = when {
                                 remainingSeconds <= 15 -> ChemAcidRed
                                 remainingSeconds <= 30 -> ChemAmber
@@ -304,7 +381,7 @@ fun QuizScreen(
                                         color = timerColor,
                                         modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50.dp))
                                     )
-                                    if (state.settings.perQuestionTimerSeconds > 0) {
+                                    if (effectivePerQSeconds > 0) {
                                         Text(
                                             text = if (isArabic) "مؤقت السؤال: ${qRemainingSeconds}ث" else "Question Timer: ${qRemainingSeconds}s",
                                             style = MaterialTheme.typography.labelSmall,
@@ -325,6 +402,7 @@ fun QuizScreen(
                         }
 
                         val isLocked = lockedQuestions[currentIndex] == true
+                        val isTextQuestion = usesTextInput(q)
                         val options = remember(q, isArabic) {
                             val raw = if (isArabic) q.optionsAr else q.optionsEn
                             raw.split("|").filter { it.isNotBlank() }
@@ -349,13 +427,18 @@ fun QuizScreen(
                                         Text(strings.listenLesson, style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
+                                QuizVisualDiagramCard(
+                                    questionId = q.id,
+                                    isArabic = isArabic,
+                                    isDarkMode = state.settings.isDarkMode
+                                )
                                 Text(
                                     text = if (isArabic) q.questionAr else q.questionEn,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
 
-                                if (q.questionType == "SHORT_ANSWER") {
+                                if (isTextQuestion) {
                                     OutlinedTextField(
                                         value = shortTextAnswers[currentIndex] ?: "",
                                         onValueChange = { if (!isLocked) shortTextAnswers[currentIndex] = it },
@@ -380,15 +463,21 @@ fun QuizScreen(
                                                 .background(bg)
                                                 .clickable(enabled = !isLocked) { selectedIndexAnswers[currentIndex] = idx }
                                                 .padding(10.dp),
-                                            verticalAlignment = Alignment.CenterVertically
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             RadioButton(selected = chosen == idx, onClick = { if (!isLocked) selectedIndexAnswers[currentIndex] = idx })
-                                            Text(opt, style = MaterialTheme.typography.bodyLarge)
+                                            Text(opt, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                                            if (isLocked && idx == correctIdx) {
+                                                Icon(Icons.Default.CheckCircle, contentDescription = "Correct option", tint = ChemEmerald)
+                                            } else if (isLocked && chosen == idx && idx != correctIdx) {
+                                                Icon(Icons.Default.Cancel, contentDescription = "Incorrect option", tint = ChemAmber)
+                                            }
                                         }
                                     }
                                 }
 
-                                val hasAnswer = if (q.questionType == "SHORT_ANSWER") {
+                                val hasAnswer = if (isTextQuestion) {
                                     !(shortTextAnswers[currentIndex].isNullOrBlank())
                                 } else {
                                     selectedIndexAnswers[currentIndex] != null
@@ -438,7 +527,7 @@ fun QuizScreen(
                                 onClick = {
                                     if (currentIndex > 0) {
                                         currentIndex -= 1
-                                        questionDeadlineMs = SystemClock.elapsedRealtime() + state.settings.perQuestionTimerSeconds * 1000L
+                                        questionDeadlineMs = SystemClock.elapsedRealtime() + effectivePerQSeconds * 1000L
                                     }
                                 },
                                 enabled = currentIndex > 0,
@@ -449,7 +538,7 @@ fun QuizScreen(
                                 Button(
                                     onClick = {
                                         currentIndex += 1
-                                        questionDeadlineMs = SystemClock.elapsedRealtime() + state.settings.perQuestionTimerSeconds * 1000L
+                                        questionDeadlineMs = SystemClock.elapsedRealtime() + effectivePerQSeconds * 1000L
                                     },
                                     modifier = Modifier.weight(1f)
                                 ) { Text(strings.nextQuestion) }
@@ -501,15 +590,97 @@ fun QuizScreen(
                         }
                     }
 
+                    // Strengths & Weaknesses Diagnostic Report by Unit
+                    val unitStats = questions.mapIndexed { idx, q -> q.unitId to isQuestionCorrect(idx) }
+                        .groupBy { it.first }
+                        .map { (uId, pairs) ->
+                            val uObj = state.units.find { it.id == uId }
+                            val correctCount = pairs.count { it.second }
+                            val totalCount = pairs.size
+                            val uPct = if (totalCount == 0) 0 else (correctCount * 100) / totalCount
+                            Triple(uId, uObj, Triple(correctCount, totalCount, uPct))
+                        }
+                    if (unitStats.isNotEmpty()) {
+                        Card(shape = MaterialTheme.shapes.medium, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = if (isArabic) "تقرير نقاط القوة والضعف حسب الوحدة" else "Strengths & Weaknesses Diagnostic Report",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                unitStats.forEach { (uId, uObj, metrics) ->
+                                    val (cCnt, tCnt, uPct) = metrics
+                                    val isStrong = uPct >= 75
+                                    val uTitle = if (isArabic) (uObj?.titleAr ?: uId) else (uObj?.titleEn ?: uId)
+                                    Surface(
+                                        color = (if (isStrong) ChemEmerald else ChemAmber).copy(alpha = 0.12f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(uTitle, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                                Text(
+                                                    text = if (isStrong) {
+                                                        if (isArabic) "نقطة قوة ✓ ($cCnt/$tCnt • $uPct%)" else "Strength ✓ ($cCnt/$tCnt • $uPct%)"
+                                                    } else {
+                                                        if (isArabic) "تحتاج مراجعة ($cCnt/$tCnt • $uPct%)" else "Needs Review ($cCnt/$tCnt • $uPct%)"
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (isStrong) ChemEmerald else ChemAmber,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                            if (!isStrong) {
+                                                OutlinedButton(onClick = { onOpenUnit(uId) }) {
+                                                    Text(if (isArabic) "مراجعة الوحدة" else "Review Unit", style = MaterialTheme.typography.labelSmall)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = !showMistakesOnly,
+                            onClick = { showMistakesOnly = false },
+                            label = { Text(if (isArabic) "عرض الكل (${questions.size})" else "All (${questions.size})") }
+                        )
+                        FilterChip(
+                            selected = showMistakesOnly,
+                            onClick = { showMistakesOnly = true },
+                            label = {
+                                val errCount = questions.indices.count { !isQuestionCorrect(it) }
+                                Text(if (isArabic) "الأخطاء فقط ($errCount)" else "Mistakes Only ($errCount)")
+                            }
+                        )
+                    }
+
                     questions.forEachIndexed { idx, q ->
                         val ok = isQuestionCorrect(idx)
+                        if (showMistakesOnly && ok) return@forEachIndexed
                         val opts = (if (isArabic) q.optionsAr else q.optionsEn).split("|").filter { it.isNotBlank() }
-                        val correctText = if (q.questionType == "SHORT_ANSWER") q.correctAnswer.replace("|", " / ")
+                        val correctText = if (usesTextInput(q)) q.correctAnswer.replace("|", " / ")
                         else opts.getOrElse(q.correctAnswer.toIntOrNull() ?: 0) { q.correctAnswer }
 
                         Card(shape = MaterialTheme.shapes.medium, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("${idx + 1}. ${if (isArabic) q.questionAr else q.questionEn}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Icon(
+                                        imageVector = if (ok) Icons.Default.CheckCircle else Icons.Default.Cancel,
+                                        contentDescription = if (ok) "Correct" else "Incorrect",
+                                        tint = if (ok) ChemEmerald else ChemAmber,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text("${idx + 1}. ${if (isArabic) q.questionAr else q.questionEn}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                }
                                 Text(
                                     text = "${if (isArabic) "الإجابة الصحيحة" else "Correct Answer"}: $correctText",
                                     style = MaterialTheme.typography.bodyMedium,

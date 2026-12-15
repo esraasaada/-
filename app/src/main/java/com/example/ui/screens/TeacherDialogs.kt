@@ -27,6 +27,8 @@ import com.example.data.local.LessonEntity
 import com.example.data.local.LessonPlanEntity
 import com.example.data.local.QuizQuestionEntity
 import com.example.data.local.StudentProfileEntity
+import com.example.data.local.TeacherAssignmentEntity
+import com.example.data.local.TeacherClassEntity
 import com.example.data.local.UnitEntity
 import com.example.ui.i18n.AppStrings
 
@@ -278,6 +280,17 @@ fun QuestionEditorDialog(
     var expEn by remember { mutableStateOf(initial.explanationEn) }
     var expAr by remember { mutableStateOf(initial.explanationAr) }
 
+    val questionTypes = listOf(
+        "MCQ",
+        "TRUE_FALSE",
+        "MATCHING",
+        "SHORT_ANSWER",
+        "FILL_BLANK",
+        "ORDERING",
+        "EQUATION_BALANCE",
+        "STOICHIOMETRY"
+    )
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (isArabic) "تحرير سؤال الاختبار" else "Edit Quiz Question") },
@@ -287,7 +300,7 @@ fun QuestionEditorDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("MCQ", "TRUE_FALSE", "MATCHING", "SHORT_ANSWER").forEach { t ->
+                    questionTypes.forEach { t ->
                         FilterChip(selected = qType == t, onClick = { qType = t }, label = { Text(t) })
                     }
                 }
@@ -375,3 +388,138 @@ fun StudentEditorDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text(strings.cancel) } }
     )
 }
+
+@Composable
+fun ClassEditorDialog(
+    initial: TeacherClassEntity,
+    isArabic: Boolean,
+    strings: AppStrings,
+    onDismiss: () -> Unit,
+    onSave: (TeacherClassEntity) -> Unit
+) {
+    var className by remember { mutableStateOf(initial.className) }
+    var gradeSection by remember { mutableStateOf(initial.gradeSection) }
+    var joinCode by remember { mutableStateOf(initial.joinCode) }
+    var notes by remember { mutableStateOf(initial.teacherNotes) }
+    var announcement by remember { mutableStateOf(initial.announcementText) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (isArabic) "إدارة الشعبة الصفية" else "Manage Classroom Section") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(value = className, onValueChange = { className = it }, label = { Text(if (isArabic) "اسم الصف" else "Class Name") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = gradeSection, onValueChange = { gradeSection = it }, label = { Text(if (isArabic) "الصف والشعبة" else "Grade & Section") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = joinCode, onValueChange = { joinCode = it }, label = { Text(if (isArabic) "رمز الانضمام المحلي" else "Local Class Code") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = announcement, onValueChange = { announcement = it }, label = { Text(if (isArabic) "إعلان الصف" else "Class Announcement") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text(if (isArabic) "ملاحظات المعلم" else "Teacher Notes") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onSave(
+                        initial.copy(
+                            className = className.ifBlank { "Grade 10 Chemistry" },
+                            gradeSection = gradeSection.ifBlank { "10-A" },
+                            joinCode = joinCode.ifBlank { "CHEM10" },
+                            teacherNotes = notes,
+                            announcementText = announcement
+                        )
+                    )
+                },
+                modifier = Modifier.testTag("save_class_dialog_btn")
+            ) { Text(strings.saveLesson) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(strings.cancel) } }
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AssignmentEditorDialog(
+    initial: TeacherAssignmentEntity,
+    units: List<UnitEntity>,
+    isArabic: Boolean,
+    strings: AppStrings,
+    onDismiss: () -> Unit,
+    onSave: (TeacherAssignmentEntity) -> Unit
+) {
+    var titleEn by remember { mutableStateOf(initial.titleEn) }
+    var titleAr by remember { mutableStateOf(initial.titleAr) }
+    var unitId by remember { mutableStateOf(initial.unitId) }
+    var descEn by remember { mutableStateOf(initial.descriptionEn) }
+    var descAr by remember { mutableStateOf(initial.descriptionAr) }
+    var dueDate by remember { mutableStateOf(initial.dueDateText) }
+    var targetStudent by remember { mutableStateOf(initial.targetStudentName) }
+    var track by remember { mutableStateOf(initial.differentiationTrack) }
+    var teacherGrade by remember { mutableStateOf(initial.teacherGrade) }
+    var teacherFeedback by remember { mutableStateOf(initial.teacherFeedback) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (isArabic) "الواجب والتقويم الفردي" else "Assignment & Grading Editor") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    units.forEach { u ->
+                        FilterChip(selected = unitId == u.id, onClick = { unitId = u.id }, label = { Text("U${u.orderIndex}") })
+                    }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("STANDARD", "REMEDIAL", "ENRICHMENT").forEach { tier ->
+                        FilterChip(selected = track == tier, onClick = { track = tier }, label = { Text(tier) })
+                    }
+                }
+                OutlinedTextField(value = titleEn, onValueChange = { titleEn = it }, label = { Text("Assignment Title (EN)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = titleAr, onValueChange = { titleAr = it }, label = { Text("عنوان الواجب (AR)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = descEn, onValueChange = { descEn = it }, label = { Text("Instructions (EN)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = descAr, onValueChange = { descAr = it }, label = { Text("التعليمات (AR)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = dueDate, onValueChange = { dueDate = it }, label = { Text(if (isArabic) "الموعد" else "Due Date") }, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = targetStudent, onValueChange = { targetStudent = it }, label = { Text(if (isArabic) "الطالب" else "Target") }, modifier = Modifier.weight(1f))
+                }
+                if (initial.isSubmitted && initial.studentSubmissionText.isNotBlank()) {
+                    Text(
+                        text = (if (isArabic) "إجابة الطالب: " else "Student Answer: ") + initial.studentSubmissionText,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                OutlinedTextField(value = teacherGrade, onValueChange = { teacherGrade = it }, label = { Text(if (isArabic) "الدرجة / التقدير (مثال 10/10)" else "Grade (e.g. 10/10)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = teacherFeedback, onValueChange = { teacherFeedback = it }, label = { Text(if (isArabic) "تغذية المعلم الراجعة" else "Teacher Feedback") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val safeEn = titleEn.ifBlank { titleAr.ifBlank { "Chemistry Task" } }
+                    val safeAr = titleAr.ifBlank { safeEn }
+                    onSave(
+                        initial.copy(
+                            titleEn = safeEn,
+                            titleAr = safeAr,
+                            unitId = unitId,
+                            descriptionEn = descEn.ifBlank { safeEn },
+                            descriptionAr = descAr.ifBlank { safeAr },
+                            dueDateText = dueDate.ifBlank { "Next Class" },
+                            targetStudentName = targetStudent.ifBlank { "ALL" },
+                            differentiationTrack = track,
+                            teacherGrade = teacherGrade,
+                            teacherFeedback = teacherFeedback,
+                            updatedAt = System.currentTimeMillis()
+                        )
+                    )
+                },
+                modifier = Modifier.testTag("save_assignment_dialog_btn")
+            ) { Text(strings.saveLesson) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(strings.cancel) } }
+    )
+}
+

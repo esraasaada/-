@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -70,7 +71,9 @@ import com.example.data.local.VirtualLabProgressEntity
 import com.example.domain.model.InvestigationCatalog
 import com.example.ui.ChemUiState
 import com.example.ui.components.CelebrationConfettiOverlay
+import com.example.ui.components.DragAndDropLabBench
 import com.example.ui.components.InteractiveMoleculeCard
+import com.example.ui.components.LabDraggableTool
 import com.example.ui.components.LabEquipmentTrayCanvas
 import com.example.ui.i18n.AppStrings
 import com.example.ui.theme.ChemAcidRed
@@ -89,6 +92,7 @@ import kotlin.math.roundToInt
 fun VirtualLabScreen(
     state: ChemUiState,
     strings: AppStrings,
+    initialExperimentId: String? = null,
     onUpdateLab: (String, (VirtualLabProgressEntity) -> VirtualLabProgressEntity) -> Unit,
     onCreateLabReport: (LabReportEntity) -> Unit,
     onSpeakText: (String) -> Unit,
@@ -96,7 +100,16 @@ fun VirtualLabScreen(
 ) {
     val isArabic = state.settings.language.isRtl
     val isDark = state.settings.isDarkMode
-    var selectedSimIndex by remember { mutableIntStateOf(0) }
+    var show20LabWorkbench by remember(initialExperimentId) {
+        mutableStateOf(initialExperimentId != null && initialExperimentId !in listOf("vinegar_baking_soda", "indicators_dissolving"))
+    }
+    var selected20Experiment by remember(initialExperimentId) {
+        mutableStateOf(
+            com.example.domain.lab.VirtualLabCatalog20.byId[initialExperimentId]
+                ?: com.example.domain.lab.VirtualLabCatalog20.experiments[2] // Default highlight: Titration Burette!
+        )
+    }
+    var selectedSimIndex by remember { mutableIntStateOf(if (initialExperimentId == "indicators_dissolving") 1 else 0) }
     val activeLabId = if (selectedSimIndex == 0) "vinegar_baking_soda" else "indicators_dissolving"
     val lab = if (selectedSimIndex == 0) state.vinegarLab else state.indicatorLab
     val spec = remember(activeLabId) { InvestigationCatalog.specFor(activeLabId) }
@@ -187,15 +200,21 @@ fun VirtualLabScreen(
     }
 
     val cardBorder = MaterialTheme.colorScheme.outline.copy(alpha = if (isDark) 0.4f else 0.55f)
-    val bannerImg = if (selectedSimIndex == 0) {
-        R.drawable.img_lab_reaction_scene_1796293220984
-    } else {
-        R.drawable.img_lab_indicators_light_1796294247396
+    val bannerImg = when {
+        show20LabWorkbench && selected20Experiment.id == "titration_burette" -> R.drawable.img_lab_titration_3d
+        show20LabWorkbench -> R.drawable.img_hijab_student_3d
+        selectedSimIndex == 0 -> R.drawable.img_lab_reaction_scene_1796293220984
+        else -> R.drawable.img_lab_indicators_light_1796294247396
     }
-    val bannerDesc = if (selectedSimIndex == 0) {
-        if (isArabic) "تجربة الخل وبيكربونات الصوديوم مع دورق وبالون ومقياس حرارة" else "Vinegar and baking soda lab scene with flask, balloon, and thermometer"
-    } else {
-        if (isArabic) "تجربة كواشف الأحماض والقواعد وذوبان بلورات الملح في الكؤوس" else "Acid-base indicator test tubes, dropper, and dissolving NaCl crystals lab scene"
+    val bannerDesc = when {
+        show20LabWorkbench && selected20Experiment.id == "titration_burette" ->
+            if (isArabic) "معايرة بالسحاحة بمشاركة المعلم والطالب والطالبة المحجبة بنظارات السلامة" else "3D burette titration scene with teacher and students wearing safety goggles"
+        show20LabWorkbench ->
+            if (isArabic) "طالبة صف عاشر ترتدي المعطف المخبري ونظارات السلامة في المختبر" else "Grade 10 student wearing lab coat and safety goggles in the chemistry laboratory"
+        selectedSimIndex == 0 ->
+            if (isArabic) "تجربة الخل وبيكربونات الصوديوم مع دورق وبالون ومقياس حرارة" else "Vinegar and baking soda lab scene with flask, balloon, and thermometer"
+        else ->
+            if (isArabic) "تجربة كواشف الأحماض والقواعد وذوبان بلورات الملح في الكؤوس" else "Acid-base indicator test tubes, dropper, and dissolving NaCl crystals lab scene"
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -226,11 +245,53 @@ fun VirtualLabScreen(
                 }
             }
 
-            // Investigation Selector (2 complete Grade 10 experiments)
+            // Top Workbench Switcher: 28 Interactive Labs vs 8-Stage Full Inquiry Investigation
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = !show20LabWorkbench,
+                    onClick = { show20LabWorkbench = false },
+                    label = { Text(if (isArabic) "الاستقصاء الكامل (8 مراحل)" else "8-Stage Inquiry Lab", maxLines = 1) },
+                    modifier = Modifier.weight(1f).testTag("lab_mode_inquiry_btn")
+                )
+                FilterChip(
+                    selected = show20LabWorkbench,
+                    onClick = { show20LabWorkbench = true },
+                    label = { Text(if (isArabic) "28 تجربة + المعايرة بالسحاحة" else "28 Labs + Titration", maxLines = 1) },
+                    modifier = Modifier.weight(1f).testTag("lab_mode_20_btn")
+                )
+            }
+
+            if (show20LabWorkbench) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    VirtualLab20Workbench(
+                        selectedExperiment = selected20Experiment,
+                        isArabic = isArabic,
+                        isDark = isDark,
+                        studentName = state.activeStudent?.name ?: state.settings.studentName,
+                        onSelectExperiment = { selected20Experiment = it },
+                        onSpeakText = onSpeakText,
+                        onUpdateLabProgress = onUpdateLab,
+                        onCreateLabReport = onCreateLabReport,
+                        onPlayFeedback = onPlayFeedback
+                    )
+                }
+            } else {
+            // Investigation Selector (2 complete Grade 10 experiments)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterChip(
@@ -598,25 +659,83 @@ fun VirtualLabScreen(
                                         }) { Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = strings.listenLesson) }
                                     }
 
+                                    var stageDropMsg by remember(activeLabId) { mutableStateOf<String?>(null) }
+                                    val inquiryTools = remember(selectedSimIndex, isArabic) {
+                                        if (selectedSimIndex == 0) {
+                                            listOf(
+                                                LabDraggableTool("add_vinegar", "+50 mL Vinegar", "+50 مل خل", "CH₃COOH", Icons.Default.WaterDrop, ChemAcidRed),
+                                                LabDraggableTool("add_soda", "+5 g NaHCO₃", "+5 جم بيكربونات", "Scoop", Icons.Default.Science, Color(0xFF0284C7)),
+                                                LabDraggableTool("seal_run", "Attach Balloon & Mix", "ثبّت البالون واخلط", "Start ▶", Icons.Default.PlayArrow, ChemEmerald)
+                                            )
+                                        } else {
+                                            listOf(
+                                                LabDraggableTool("drop_acid", "Acid Dropper", "قطارة الخل", "pH 2.5", Icons.Default.WaterDrop, ChemAcidRed),
+                                                LabDraggableTool("drop_water", "Pure Water", "ماء نقي", "pH 7.0", Icons.Default.WaterDrop, Color(0xFF8B5CF6)),
+                                                LabDraggableTool("drop_base", "Base Dropper", "قطارة القاعدة", "pH 9.3", Icons.Default.Science, ChemEmerald),
+                                                LabDraggableTool("drop_nacl", "Add NaCl Crystal", "بلورة ملح NaCl", "Dissolve", Icons.Default.Science, Color(0xFF0284C7))
+                                            )
+                                        }
+                                    }
+
                                     val simStageBg = if (isDark) Color(0xFF070E1F) else Color(0xFFE7F6F9)
-                                    if (selectedSimIndex == 0) {
-                                        FlaskSimulationCanvas(
-                                            reactionProgress = simProgress,
-                                            isReacting = isRunning && !isPaused,
-                                            vinegarMl = lab.paramA,
-                                            bakingSodaGrams = lab.paramB,
-                                            tempCelsius = currentTemp,
-                                            isDarkMode = isDark,
-                                            modifier = Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(16.dp)).background(simStageBg)
-                                        )
-                                    } else {
-                                        IndicatorDissolvingCanvas(
-                                            mode = sim2Mode,
-                                            progress = simProgress,
-                                            isRunning = isRunning && !isPaused,
-                                            isDarkMode = isDark,
-                                            modifier = Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(16.dp)).background(simStageBg)
-                                        )
+                                    DragAndDropLabBench(
+                                        tools = inquiryTools,
+                                        isArabic = isArabic,
+                                        lastDropFeedback = stageDropMsg,
+                                        onToolDropped = { tool ->
+                                            onPlayFeedback(true)
+                                            when (tool.id) {
+                                                "add_vinegar" -> {
+                                                    val nextMl = if (lab.paramA >= 150) 50 else (lab.paramA + 50).coerceAtMost(150)
+                                                    onUpdateLab(activeLabId) { it.copy(paramA = nextMl) }
+                                                    stageDropMsg = if (isArabic) "تم ضبط حجم الخل: $nextMl مل" else "Vinegar poured: $nextMl mL"
+                                                }
+                                                "add_soda" -> {
+                                                    val nextG = if (lab.paramB >= 15) 5 else (lab.paramB + 5).coerceAtMost(15)
+                                                    onUpdateLab(activeLabId) { it.copy(paramB = nextG) }
+                                                    stageDropMsg = if (isArabic) "أُضيفت كربونات الصوديوم: $nextG جم" else "Added $nextG g NaHCO₃"
+                                                }
+                                                "seal_run" -> {
+                                                    if (simProgress >= 1f) simProgress = 0f
+                                                    isRunning = true
+                                                    isPaused = false
+                                                    stageDropMsg = if (isArabic) "بدأ التفاعل وتصاعد غاز CO₂!" else "Balloon sealed — reaction started!"
+                                                }
+                                                "drop_acid", "drop_water", "drop_base", "drop_nacl" -> {
+                                                    val mode = when (tool.id) {
+                                                        "drop_acid" -> 0
+                                                        "drop_water" -> 1
+                                                        "drop_base" -> 2
+                                                        else -> 3
+                                                    }
+                                                    simProgress = 0f
+                                                    onUpdateLab(activeLabId) { it.copy(paramB = mode) }
+                                                    isRunning = true
+                                                    isPaused = false
+                                                    stageDropMsg = if (isArabic) "تمت إضافة ${tool.labelAr}" else "Applied ${tool.labelEn}"
+                                                }
+                                            }
+                                        }
+                                    ) {
+                                        if (selectedSimIndex == 0) {
+                                            FlaskSimulationCanvas(
+                                                reactionProgress = simProgress,
+                                                isReacting = isRunning && !isPaused,
+                                                vinegarMl = lab.paramA,
+                                                bakingSodaGrams = lab.paramB,
+                                                tempCelsius = currentTemp,
+                                                isDarkMode = isDark,
+                                                modifier = Modifier.fillMaxWidth().height(230.dp).background(simStageBg)
+                                            )
+                                        } else {
+                                            IndicatorDissolvingCanvas(
+                                                mode = sim2Mode,
+                                                progress = simProgress,
+                                                isRunning = isRunning && !isPaused,
+                                                isDarkMode = isDark,
+                                                modifier = Modifier.fillMaxWidth().height(230.dp).background(simStageBg)
+                                            )
+                                        }
                                     }
 
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -991,6 +1110,7 @@ fun VirtualLabScreen(
                         }
                     }
                 }
+            }
             }
         }
 

@@ -25,12 +25,14 @@ import android.text.TextPaint
 import androidx.core.content.FileProvider
 import com.example.data.local.LabReportEntity
 import com.example.data.local.LessonPlanEntity
+import com.example.domain.model.TeacherAttribution
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 object NetworkStatusHelper {
     fun isInternetAvailable(context: Context): Boolean {
@@ -60,7 +62,7 @@ object PdfExportHelper {
         drawBanner(
             canvas,
             title = if (isArabic) "عالم الكيمياء • تقرير المختبر العلمي" else "Chemistry Universe | Laboratory Report",
-            subtitle = "${report.studentName} • ${report.gradeSection} • ${report.dateText} • ${report.unitName}"
+            subtitle = "${report.studentName} • ${report.gradeSection} • ${report.dateText} • ${TeacherAttribution.NAME_EN}"
         )
 
         val sections = listOf(
@@ -112,7 +114,7 @@ object PdfExportHelper {
         drawBanner(
             canvas,
             title = if (isArabic) "عالم الكيمياء • خطة درس المعلم" else "Chemistry Universe | Teacher Lesson Plan",
-            subtitle = "$unitLabel  •  $teacherName"
+            subtitle = "$unitLabel  •  $teacherName  •  ${TeacherAttribution.NAME_AR}"
         )
 
         val sections = listOf(
@@ -156,7 +158,8 @@ object PdfExportHelper {
         completedLessons: Int,
         totalLessons: Int,
         bestQuizPercent: Int,
-        labsDoneCount: Int
+        labsDoneCount: Int,
+        certificateId: String = "CU-G10-${UUID.randomUUID().toString().take(8).uppercase()}"
     ): File {
         val doc = PdfDocument()
         val w = 842
@@ -229,7 +232,7 @@ object PdfExportHelper {
 
         val descText =
             "For completing / لإتمام: $achievementTitle\n\n" +
-                "Lessons: $completedLessons / $totalLessons   •   Best Quiz: $bestQuizPercent%   •   Virtual Labs: $labsDoneCount / 2"
+                "Lessons: $completedLessons / $totalLessons   •   Best Quiz: $bestQuizPercent%   •   Virtual Labs: $labsDoneCount"
         val descPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#1E293B")
             textSize = 15f
@@ -239,25 +242,26 @@ object PdfExportHelper {
         val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         val footerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#5B48D6")
-            textSize = 14f
+            textSize = 13.5f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
+        val leftText = "Teacher / المعلم: $teacherName\n${TeacherAttribution.NAME_EN} | ${TeacherAttribution.NAME_AR}"
         val leftLayout = StaticLayout.Builder
-            .obtain("Teacher / المعلم: $teacherName", 0, ("Teacher / المعلم: $teacherName").length, footerPaint, 340)
+            .obtain(leftText, 0, leftText.length, footerPaint, 380)
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
             .build()
         canvas.save()
-        canvas.translate(80f, h - 102f)
+        canvas.translate(80f, h - 110f)
         leftLayout.draw(canvas)
         canvas.restore()
 
-        val rightText = "Date / التاريخ: $dateStr"
+        val rightText = "Date / التاريخ: $dateStr\nID: $certificateId"
         val rightLayout = StaticLayout.Builder
             .obtain(rightText, 0, rightText.length, footerPaint, 300)
             .setAlignment(Layout.Alignment.ALIGN_OPPOSITE)
             .build()
         canvas.save()
-        canvas.translate(w - 380f, h - 102f)
+        canvas.translate(w - 380f, h - 110f)
         rightLayout.draw(canvas)
         canvas.restore()
 
