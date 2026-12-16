@@ -55,6 +55,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -96,6 +97,7 @@ fun HomeDashboardScreen(
     state: ChemUiState,
     strings: AppStrings,
     onOpenUnit: (String) -> Unit,
+    onOpenLesson: (String) -> Unit = {},
     onNavigateLab: () -> Unit,
     onNavigateQuiz: () -> Unit,
     onNavigateGames: () -> Unit,
@@ -109,8 +111,13 @@ fun HomeDashboardScreen(
     onNavigateSettings: () -> Unit,
     onSpeakText: (String) -> Unit,
     onAnswerDailyChallenge: (String, Boolean) -> Unit,
-    onRefreshConnectivity: () -> Unit
+    onRefreshConnectivity: () -> Unit,
+    onPlayArabicWelcome: () -> Unit = {},
+    onStopAudio: () -> Unit = {}
 ) {
+    DisposableEffect(Unit) {
+        onDispose { onStopAudio() }
+    }
     val isArabic = state.settings.language.isRtl
     val isDark = state.settings.isDarkMode
     val latestAttempt = state.quizAttempts.firstOrNull()
@@ -252,7 +259,7 @@ fun HomeDashboardScreen(
             }
         }
 
-        // 3D Chemistry Teacher Card + Voice Greeting (Prepared by Mr. Omar Farajallah)
+        // 3D Chemistry Teacher Card + Voice Greeting (Prepared by: Mrs. Israa Abu Saada)
         item {
             Card(
                 modifier = Modifier
@@ -267,16 +274,18 @@ fun HomeDashboardScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     val homeGreeting = if (isArabic) {
-                        "مرحباً بك في تطبيق عالم الكيمياء، إعداد المعلم عمر فرج الله. هيا نكتشف الذرات والتفاعلات!"
+                        "مرحباً بك في تطبيق عالم الكيمياء، إعداد المعلمة: إسراء أبو سعادة. هيا نكتشف الذرات والتفاعلات!"
                     } else {
-                        "Welcome to Chemistry Universe, prepared by Mr. Omar Farajallah. Let's explore atoms and reactions!"
+                        "Welcome to Chemistry Universe, prepared by: Mrs. Israa Abu Saada. Let's explore atoms and reactions!"
                     }
                     AnimatedTeacherAvatar(
                         expression = if (state.isSpeaking) TeacherExpressionState.SPEAKING else TeacherExpressionState.TEACHING,
                         animationsEnabled = state.settings.animationsEnabled,
                         isArabic = isArabic,
                         size = 66.dp,
-                        onTap = { onSpeakText(homeGreeting) }
+                        onTap = {
+                            if (isArabic) onPlayArabicWelcome() else onSpeakText(homeGreeting)
+                        }
                     )
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
@@ -294,16 +303,13 @@ fun HomeDashboardScreen(
                     }
                     IconButton(
                         onClick = {
-                            onSpeakText(
-                                if (isArabic) "مرحباً بك في تطبيق عالم الكيمياء، إعداد المعلم عمر فرج الله. هيا نكتشف الذرات والتفاعلات!"
-                                else "Welcome to Chemistry Universe, prepared by Mr. Omar Farajallah. Let's explore atoms and reactions!"
-                            )
+                            if (isArabic) onPlayArabicWelcome() else onSpeakText(homeGreeting)
                         },
                         modifier = Modifier.testTag("home_teacher_voice_greeting_btn")
                     ) {
                         Icon(
                             Icons.AutoMirrored.Filled.VolumeUp,
-                            contentDescription = if (isArabic) "ترحيب صوتي" else "Play voice welcome",
+                            contentDescription = if (isArabic) "استمع للمقدمة" else "Play voice welcome",
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -358,7 +364,7 @@ fun HomeDashboardScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .border(1.dp, cardBorder, MaterialTheme.shapes.medium)
-                        .clickable { onOpenUnit(resumeLesson.unitId) },
+                        .clickable { onOpenLesson(resumeLesson.id) },
                     shape = MaterialTheme.shapes.medium,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f))
                 ) {
@@ -386,7 +392,7 @@ fun HomeDashboardScreen(
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                        Button(onClick = { onOpenUnit(resumeLesson.unitId) }) {
+                        Button(onClick = { onOpenLesson(resumeLesson.id) }) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.size(4.dp))
                             Text(if (isArabic) "متابعة" else "Continue")

@@ -427,7 +427,38 @@ fun TeacherScreen(
                     )
                 },
                 onEditAssignment = { editingAssignment = it },
-                onDeleteAssignment = onDeleteAssignment
+                onDeleteAssignment = onDeleteAssignment,
+                onExportClassPdf = {
+                    val pdf = PdfExportHelper.generateClassReportPdf(
+                        context = context,
+                        teacherName = state.settings.teacherName,
+                        units = state.units,
+                        students = state.students,
+                        attempts = state.quizAttempts,
+                        assignments = state.assignments,
+                        completedLessons = state.completedLessonsCount,
+                        totalLessons = state.totalLessonsCount,
+                        completedLabs = state.completedLabsCount,
+                        isArabic = isArabic
+                    )
+                    pendingPdfFile = pdf
+                    savePdfLauncher.launch("ChemistryUniverse_ClassReport.pdf")
+                },
+                onShareClassPdf = {
+                    val pdf = PdfExportHelper.generateClassReportPdf(
+                        context = context,
+                        teacherName = state.settings.teacherName,
+                        units = state.units,
+                        students = state.students,
+                        attempts = state.quizAttempts,
+                        assignments = state.assignments,
+                        completedLessons = state.completedLessonsCount,
+                        totalLessons = state.totalLessonsCount,
+                        completedLabs = state.completedLabsCount,
+                        isArabic = isArabic
+                    )
+                    PdfExportHelper.sharePdf(context, pdf)
+                }
             )
         }
     }
@@ -667,6 +698,34 @@ private fun TeacherRosterTab(
                 Text(strings.addNewStudent)
             }
         }
+        item {
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (isArabic) {
+                        "ملفات الطلاب الافتراضية هنا بيانات تجريبية محلية للعرض؛ يمكنك تعديل أي طالب أو حذفه بالكامل أو إضافة صفك الفعلي."
+                    } else {
+                        "Sample demo roster profiles are local starter entries — you can edit, add, or delete all of them freely."
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(10.dp)
+                )
+            }
+        }
+        if (state.students.isEmpty()) {
+            item {
+                Text(
+                    text = if (isArabic) "القائمة فارغة حالياً. اضغط \"إضافة طالب\" لإدخال أول طالب حقيقي."
+                    else "Roster is empty. Tap Add Student above to create a real student profile.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
         items(state.students, key = { it.id }) { st ->
             Card(
                 modifier = Modifier.fillMaxWidth().clickable { onSelectStudent(st) },
@@ -690,8 +749,11 @@ private fun TeacherRosterTab(
                     }
                     Row {
                         IconButton(onClick = { onEditStudent(st) }) { Icon(Icons.Default.Edit, contentDescription = strings.editLesson) }
-                        if (state.students.size > 1) {
-                            IconButton(onClick = { onDeleteStudent(st.id) }) { Icon(Icons.Default.Delete, contentDescription = strings.deleteLesson, tint = MaterialTheme.colorScheme.error) }
+                        IconButton(
+                            onClick = { onDeleteStudent(st.id) },
+                            modifier = Modifier.testTag("teacher_delete_student_${st.id}")
+                        ) {
+                            Icon(Icons.Default.Delete, contentDescription = strings.deleteLesson, tint = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
@@ -742,7 +804,9 @@ private fun TeacherClassesAndAnalyticsTab(
     onDeleteClass: (Long) -> Unit,
     onNewAssignment: () -> Unit,
     onEditAssignment: (TeacherAssignmentEntity) -> Unit,
-    onDeleteAssignment: (Long) -> Unit
+    onDeleteAssignment: (Long) -> Unit,
+    onExportClassPdf: () -> Unit,
+    onShareClassPdf: () -> Unit
 ) {
     val context = LocalContext.current
     val unitAvgScores = remember(state.units, state.quizAttempts) {
@@ -836,6 +900,24 @@ private fun TeacherClassesAndAnalyticsTab(
                         Icon(Icons.Default.TableView, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.size(8.dp))
                         Text(if (isArabic) "تصدير الدرجات والتحليلات (Excel CSV)" else "Export Grades & Analytics (CSV)")
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = onExportClassPdf,
+                            modifier = Modifier.weight(1f).testTag("teacher_export_class_pdf_btn")
+                        ) {
+                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.size(4.dp))
+                            Text(if (isArabic) "تقرير الصف PDF" else "Class Report PDF", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = onShareClassPdf,
+                            modifier = Modifier.weight(1f).testTag("teacher_share_class_pdf_btn")
+                        ) {
+                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.size(4.dp))
+                            Text(strings.sharePdf, maxLines = 1)
+                        }
                     }
                 }
             }

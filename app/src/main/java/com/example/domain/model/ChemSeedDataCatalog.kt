@@ -400,7 +400,8 @@ object ChemSeedDataCatalog {
     val quizQuestions = listOf(
         // Unit 1 (6 Qs)
         QuizQuestionEntity(
-            id = "q_mcq_1", unitId = "unit_1", questionType = "MCQ",
+            id = "q_mcq_1", unitId = "unit_1", lessonId = "u1_l1",
+            questionType = "MCQ", difficultyLevel = "EASY", dokLevel = "DOK1",
             questionEn = "What determines the chemical identity of an element?",
             questionAr = "ما الذي يحدد الهوية الكيميائية للعنصر؟",
             optionsEn = "Number of neutrons|Number of protons (Z)|Mass number (A)|Number of isotopes",
@@ -410,7 +411,8 @@ object ChemSeedDataCatalog {
             explanationAr = "DOK1: العدد الذري Z (عدد البروتونات) هو الهوية الفريدة لكل عنصر."
         ),
         QuizQuestionEntity(
-            id = "q_tf_1", unitId = "unit_1", questionType = "TRUE_FALSE",
+            id = "q_tf_1", unitId = "unit_1", lessonId = "u1_l3",
+            questionType = "TRUE_FALSE", difficultyLevel = "MEDIUM", dokLevel = "DOK2", visualAssetId = "vis_trends",
             questionEn = "True or False: Moving left to right across a period increases atomic radius.",
             questionAr = "صح أم خطأ: بالاتجاه من اليسار إلى اليمين في الدورة يزداد نصف القطر الذري.",
             optionsEn = "True|False", optionsAr = "صح|خطأ", correctAnswer = "1",
@@ -418,7 +420,8 @@ object ChemSeedDataCatalog {
             explanationAr = "DOK2: خطأ — زيادة جذب النواة عبر الدورة يقرب الإلكترونات فيقل نصف القطر."
         ),
         QuizQuestionEntity(
-            id = "q_u1_3", unitId = "unit_1", questionType = "MCQ",
+            id = "q_u1_3", unitId = "unit_1", lessonId = "u1_l1",
+            questionType = "MCQ", difficultyLevel = "MEDIUM", dokLevel = "DOK2",
             questionEn = "DOK2: An isotope of Phosphorus-32 has Z = 15. How many neutrons does it contain?",
             questionAr = "DOK2: نظير الفوسفور-32 عدده الذري 15، كم عدد النيوترونات فيه؟",
             optionsEn = "15|17|32|47", optionsAr = "15|17|32|47", correctAnswer = "1",
@@ -426,7 +429,8 @@ object ChemSeedDataCatalog {
             explanationAr = "عدد النيوترونات N = 32 - 15 = 17."
         ),
         QuizQuestionEntity(
-            id = "q_u1_4", unitId = "unit_1", questionType = "FILL_BLANK",
+            id = "q_u1_4", unitId = "unit_1", lessonId = "u1_l2",
+            questionType = "FILL_BLANK", difficultyLevel = "MEDIUM", dokLevel = "DOK2",
             questionEn = "Fill the blank: The noble gas ______ has a full 2p⁶ valence shell with 10 total electrons.",
             questionAr = "أكمل الفراغ: الغاز النبيل ______ يمتلك 10 إلكترونات ومداراً خارجياً مكتملاً.",
             optionsEn = "", optionsAr = "", correctAnswer = "Ne|neon|النيون|نيون",
@@ -434,7 +438,8 @@ object ChemSeedDataCatalog {
             explanationAr = "النيون (Ne, Z=10) توزيعه 1s² 2s² 2p⁶."
         ),
         QuizQuestionEntity(
-            id = "q_u1_5", unitId = "unit_1", questionType = "ORDERING",
+            id = "q_u1_5", unitId = "unit_1", lessonId = "u1_l3",
+            questionType = "ORDERING", difficultyLevel = "MEDIUM", dokLevel = "DOK2", visualAssetId = "vis_trends",
             questionEn = "Order from SMALLEST to LARGEST atomic radius: (1) F  (2) C  (3) Li",
             questionAr = "رتّب من الأصغر إلى الأكبر في نصف القطر الذري: (1) F  (2) C  (3) Li",
             optionsEn = "F < C < Li|Li < C < F|C < F < Li|Li < F < C",
@@ -444,7 +449,8 @@ object ChemSeedDataCatalog {
             explanationAr = "DOK2: يتناقص نصف القطر عبر الدورة الثانية من الليثيوم إلى الفلور."
         ),
         QuizQuestionEntity(
-            id = "q_u1_6", unitId = "unit_1", questionType = "MCQ",
+            id = "q_u1_6", unitId = "unit_1", lessonId = "u1_l1",
+            questionType = "MCQ", difficultyLevel = "HARD", dokLevel = "DOK3",
             questionEn = "DOK3: Ion X²⁺ has 18 electrons. Identify element X.",
             questionAr = "DOK3: الأيون X²⁺ يحتوي 18 إلكتروناً، ما اسم العنصر X؟",
             optionsEn = "Argon (Z=18)|Calcium (Z=20)|Sulfur (Z=16)|Potassium (Z=19)",
@@ -456,7 +462,8 @@ object ChemSeedDataCatalog {
 
         // Unit 2 (6 Qs)
         QuizQuestionEntity(
-            id = "q_match_1", unitId = "unit_2", questionType = "MATCHING",
+            id = "q_match_1", unitId = "unit_2", lessonId = "u2_l1",
+            questionType = "MATCHING", difficultyLevel = "MEDIUM", dokLevel = "DOK2",
             questionEn = "Match each formula to its bonding/shape: [1] NaCl  [2] H₂O  [3] CO₂",
             questionAr = "طابق كل صيغة بوصفها: [1] NaCl  [2] H₂O  [3] CO₂",
             optionsEn = "1-Ionic, 2-Covalent Bent, 3-Linear|1-Covalent, 2-Linear, 3-Ionic|1-Metallic, 2-Ionic, 3-Bent|1-Linear, 2-Ionic, 3-Covalent",
@@ -466,7 +473,8 @@ object ChemSeedDataCatalog {
             explanationAr = "DOK2: كلوريد الصوديوم أيوني، والماء تساهمي منحنٍ، وثاني أكسيد الكربون خطي."
         ),
         QuizQuestionEntity(
-            id = "q_u2_2", unitId = "unit_2", questionType = "MCQ",
+            id = "q_u2_2", unitId = "unit_2", lessonId = "u2_l4",
+            questionType = "MCQ", difficultyLevel = "MEDIUM", dokLevel = "DOK2",
             questionEn = "Why does molten MgCl₂ conduct electricity while solid MgCl₂ does not?",
             questionAr = "لماذا يوصل مصهور MgCl₂ الكهرباء بينما لا يوصلها وهو صلب؟",
             optionsEn = "Melting creates free protons|Melting frees Mg²⁺ and Cl⁻ ions to move|Solid MgCl₂ turns covalent|Electrons evaporate when heated",
@@ -476,7 +484,8 @@ object ChemSeedDataCatalog {
             explanationAr = "DOK2: التوصيل يتطلب حرية حركة الأيونات المشحونة عند الصهر أو الإذابة."
         ),
         QuizQuestionEntity(
-            id = "q_u2_3", unitId = "unit_2", questionType = "MCQ",
+            id = "q_u2_3", unitId = "unit_2", lessonId = "u2_l2",
+            questionType = "MCQ", difficultyLevel = "EASY", dokLevel = "DOK1", visualAssetId = "vis_vsepr",
             questionEn = "What VSEPR molecular geometry does CH₄ adopt?",
             questionAr = "ما الشكل الهندسي لجزيء الميثان CH₄ وفق نظرية VSEPR؟",
             optionsEn = "Linear|Bent|Tetrahedral|Trigonal Planar",
@@ -486,7 +495,8 @@ object ChemSeedDataCatalog {
             explanationAr = "4 روابط أحادية دون أزواج حرة تعطي شكل رباعي الأوجه منتظم (109.5°)."
         ),
         QuizQuestionEntity(
-            id = "q_u2_4", unitId = "unit_2", questionType = "TRUE_FALSE",
+            id = "q_u2_4", unitId = "unit_2", lessonId = "u2_l3",
+            questionType = "TRUE_FALSE", difficultyLevel = "EASY", dokLevel = "DOK1",
             questionEn = "True or False: Copper wires bend easily because metallic cations slide smoothly inside a delocalized electron sea.",
             questionAr = "صح أم خطأ: ينثني النحاس بسهولة لأن أيوناته تنزلق داخل بحر الإلكترونات الحرة.",
             optionsEn = "True|False", optionsAr = "صح|خطأ", correctAnswer = "0",
@@ -494,7 +504,8 @@ object ChemSeedDataCatalog {
             explanationAr = "صح — يحافظ بحر الإلكترونات على التماسك أثناء انزلاق طبقات الفلز."
         ),
         QuizQuestionEntity(
-            id = "q_u2_5", unitId = "unit_2", questionType = "MCQ",
+            id = "q_u2_5", unitId = "unit_2", lessonId = "u2_l3",
+            questionType = "MCQ", difficultyLevel = "MEDIUM", dokLevel = "DOK2",
             questionEn = "Which liquid exhibits strong intermolecular hydrogen bonding?",
             questionAr = "أي سائل يمتلك روابط هيدروجينية قوية بين جزيئاته؟",
             optionsEn = "CH₄|CO₂|NH₃|C₂H₆",
@@ -504,7 +515,8 @@ object ChemSeedDataCatalog {
             explanationAr = "DOK2: تحتوي الأمونيا NH₃ على هيدروجين مرتبط مباشرة بالنيتروجين."
         ),
         QuizQuestionEntity(
-            id = "q_u2_6", unitId = "unit_2", questionType = "SHORT_ANSWER",
+            id = "q_u2_6", unitId = "unit_2", lessonId = "u2_l1",
+            questionType = "SHORT_ANSWER", difficultyLevel = "MEDIUM", dokLevel = "DOK2",
             questionEn = "Write the chemical formula for Magnesium Chloride formed from Mg²⁺ and Cl⁻ ions.",
             questionAr = "اكتب الصيغة الكيميائية لكلوريد المغنيسيوم الناتج من Mg²⁺ وCl⁻.",
             optionsEn = "", optionsAr = "", correctAnswer = "MgCl2|mgcl2|MgCl₂",
@@ -512,9 +524,10 @@ object ChemSeedDataCatalog {
             explanationAr = "يتعادل أيون Mg²⁺ مع أيونين من Cl⁻ فتصبح الصيغة MgCl2."
         ),
 
-        // Unit 3 (6 Qs)
+        // Unit 3 + Unit 4 (q_short_2 properly placed in unit_4)
         QuizQuestionEntity(
-            id = "q_short_1", unitId = "unit_3", questionType = "SHORT_ANSWER",
+            id = "q_short_1", unitId = "unit_3", lessonId = "u3_l1",
+            questionType = "SHORT_ANSWER", difficultyLevel = "EASY", dokLevel = "DOK1",
             questionEn = "Short Answer: What is the chemical symbol/formula for Carbon Dioxide gas?",
             questionAr = "إجابة قصيرة: اكتب الصيغة الكيميائية لغاز ثاني أكسيد الكربون؟",
             optionsEn = "", optionsAr = "", correctAnswer = "CO2|co2|CO₂",
@@ -522,7 +535,8 @@ object ChemSeedDataCatalog {
             explanationAr = "يتكون ثاني أكسيد الكربون من ذرة كربون وذرتي أكسجين: CO2."
         ),
         QuizQuestionEntity(
-            id = "q_short_2", unitId = "unit_3", questionType = "SHORT_ANSWER",
+            id = "q_short_2", unitId = "unit_4", lessonId = "u4_l1",
+            questionType = "SHORT_ANSWER", difficultyLevel = "EASY", dokLevel = "DOK1", visualAssetId = "vis_ph",
             questionEn = "Short Answer: What is the numerical pH value of pure neutral water at 25°C?",
             questionAr = "إجابة قصيرة: ما قيمة الرقم الهيدروجيني (pH) للماء النقي المتعادل؟",
             optionsEn = "", optionsAr = "", correctAnswer = "7|7.0",
@@ -530,7 +544,8 @@ object ChemSeedDataCatalog {
             explanationAr = "الماء النقي متعادل وقيمة الرقم الهيدروجيني له تساوي 7."
         ),
         QuizQuestionEntity(
-            id = "q_u3_3", unitId = "unit_3", questionType = "EQUATION_BALANCE",
+            id = "q_u3_3", unitId = "unit_3", lessonId = "u3_l1",
+            questionType = "EQUATION_BALANCE", difficultyLevel = "MEDIUM", dokLevel = "DOK2",
             questionEn = "Balance: __N₂ + __H₂ → __NH₃ (Pick correct coefficients)",
             questionAr = "زن المعادلة: __N₂ + __H₂ → __NH₃ (اختر المعاملات الصحيحة)",
             optionsEn = "1, 2, 2|1, 3, 2|2, 3, 2|1, 3, 1",
@@ -540,7 +555,8 @@ object ChemSeedDataCatalog {
             explanationAr = "1 N₂ + 3 H₂ → 2 NH₃ يحقق تساوي ذرات N=2 وH=6 في الطرفين."
         ),
         QuizQuestionEntity(
-            id = "q_u3_4", unitId = "unit_3", questionType = "MCQ",
+            id = "q_u3_4", unitId = "unit_3", lessonId = "u3_l2",
+            questionType = "MCQ", difficultyLevel = "MEDIUM", dokLevel = "DOK2",
             questionEn = "Classify reaction: Pb(NO₃)₂(aq) + 2KI(aq) → PbI₂(s) + 2KNO₃(aq)",
             questionAr = "صنف التفاعل: Pb(NO₃)₂ + 2KI → PbI₂↓ + 2KNO₃",
             optionsEn = "Synthesis|Decomposition|Single Replacement|Double Replacement",
@@ -550,7 +566,8 @@ object ChemSeedDataCatalog {
             explanationAr = "DOK2: يتبادل مركبان أيونيان الأيونات لتكوين راسب PbI₂ الأصفر (إحلال مزدوج)."
         ),
         QuizQuestionEntity(
-            id = "q_u3_5", unitId = "unit_3", questionType = "STOICHIOMETRY",
+            id = "q_u3_5", unitId = "unit_3", lessonId = "u3_l3",
+            questionType = "STOICHIOMETRY", difficultyLevel = "MEDIUM", dokLevel = "DOK2",
             questionEn = "Calculate the Molar Mass of Calcium Hydroxide Ca(OH)₂ (Ca=40.1, O=16.0, H=1.0):",
             questionAr = "احسب الكتلة المولية لهيدروكسيد الكالسيوم Ca(OH)₂ (Ca=40.1, O=16, H=1):",
             optionsEn = "57.1 g/mol|58.1 g/mol|74.1 g/mol|98.1 g/mol",
@@ -560,7 +577,8 @@ object ChemSeedDataCatalog {
             explanationAr = "40.1 + 2×(16 + 1) = 74.1 جم/مول."
         ),
         QuizQuestionEntity(
-            id = "q_u3_6", unitId = "unit_3", questionType = "STOICHIOMETRY",
+            id = "q_u3_6", unitId = "unit_3", lessonId = "u3_l5",
+            questionType = "STOICHIOMETRY", difficultyLevel = "HARD", dokLevel = "DOK3",
             questionEn = "DOK3: React 4.0 g H₂ (2 mol) with 32.0 g O₂ (1 mol) in 2H₂ + O₂ → 2H₂O. How many moles of H₂O form?",
             questionAr = "DOK3: تفاعل 4 جم H₂ (2 مول) مع 32 جم O₂ (1 مول). كم مولاً من الماء يتكون؟",
             optionsEn = "1.0 mol|2.0 mol|3.0 mol|4.0 mol",
@@ -572,7 +590,8 @@ object ChemSeedDataCatalog {
 
         // Unit 4 (6 Qs)
         QuizQuestionEntity(
-            id = "q_mcq_2", unitId = "unit_4", questionType = "MCQ",
+            id = "q_mcq_2", unitId = "unit_4", lessonId = "u4_l2",
+            questionType = "MCQ", difficultyLevel = "EASY", dokLevel = "DOK1",
             questionEn = "During the vinegar and baking soda reaction, the temperature of the flask:",
             questionAr = "أثناء تفاعل الخل وبيكربونات الصوديوم، فإن درجة حرارة الدورق:",
             optionsEn = "Decreases (endothermic)|Boils violently|Freezes solid|Stays unchanged",
@@ -582,7 +601,8 @@ object ChemSeedDataCatalog {
             explanationAr = "يمتص التفاعل حرارة من المحلول مما يخفض درجة الحرارة (ماص للحرارة)."
         ),
         QuizQuestionEntity(
-            id = "q_tf_2", unitId = "unit_4", questionType = "TRUE_FALSE",
+            id = "q_tf_2", unitId = "unit_4", lessonId = "u4_l1",
+            questionType = "TRUE_FALSE", difficultyLevel = "EASY", dokLevel = "DOK1",
             questionEn = "True or False: Adding an acid to universal indicator lowers the pH below 7.",
             questionAr = "صح أم خطأ: إضافة حمض إلى الكاشف العام يخفض قيمة pH تحت 7.",
             optionsEn = "True|False", optionsAr = "صح|خطأ", correctAnswer = "0",
@@ -590,7 +610,8 @@ object ChemSeedDataCatalog {
             explanationAr = "صح — الأحماض تزيد أيونات الهيدروجين فتصبح قيمة pH أقل من 7."
         ),
         QuizQuestionEntity(
-            id = "q_u4_3", unitId = "unit_4", questionType = "MCQ",
+            id = "q_u4_3", unitId = "unit_4", lessonId = "u4_l1",
+            questionType = "MCQ", difficultyLevel = "MEDIUM", dokLevel = "DOK2",
             questionEn = "DOK2: Solution X has pH 2 and Solution Y has pH 4. How much stronger is X's [H⁺] acidity?",
             questionAr = "DOK2: المحلول X له pH=2 والمحلول Y له pH=4. كم مرة تزيد حموضة X عن Y؟",
             optionsEn = "2× stronger|10× stronger|20× stronger|100× stronger",
@@ -600,7 +621,8 @@ object ChemSeedDataCatalog {
             explanationAr = "كل وحدة pH تساوي 10 أضعاف؛ فرق وحدتين يعني 10×10 = 100 ضعف."
         ),
         QuizQuestionEntity(
-            id = "q_u4_4", unitId = "unit_4", questionType = "STOICHIOMETRY",
+            id = "q_u4_4", unitId = "unit_4", lessonId = "u4_l4",
+            questionType = "STOICHIOMETRY", difficultyLevel = "MEDIUM", dokLevel = "DOK2",
             questionEn = "Dilution: 50 mL of 4.0 M NaOH is diluted to 200 mL. What is the final molarity M₂?",
             questionAr = "تخفيف: خُفِّف 50 مل من NaOH بتركيز 4.0 M إلى 200 مل. ما التركيز الجديد؟",
             optionsEn = "0.5 M|1.0 M|2.0 M|16.0 M",
@@ -610,7 +632,8 @@ object ChemSeedDataCatalog {
             explanationAr = "M₂ = (4.0 × 50) / 200 = 1.0 M."
         ),
         QuizQuestionEntity(
-            id = "q_u4_5", unitId = "unit_4", questionType = "MCQ",
+            id = "q_u4_5", unitId = "unit_4", lessonId = "u4_l3",
+            questionType = "MCQ", difficultyLevel = "EASY", dokLevel = "DOK1",
             questionEn = "In an acid-base titration using phenolphthalein indicator, what signals the endpoint?",
             questionAr = "في معايرة حمض وقاعدة باستخدام الفينولفثالين، ما علامة نقطة النهاية؟",
             optionsEn = "Solution freezes|First persistent pale pink color|Black precipitate|CO₂ explosion",
@@ -620,7 +643,8 @@ object ChemSeedDataCatalog {
             explanationAr = "يتحول الفينولفثالين للوردي الفاتح عند نقطة التكافؤ."
         ),
         QuizQuestionEntity(
-            id = "q_u4_6", unitId = "unit_4", questionType = "EQUATION_BALANCE",
+            id = "q_u4_6", unitId = "unit_4", lessonId = "u4_l3",
+            questionType = "EQUATION_BALANCE", difficultyLevel = "EASY", dokLevel = "DOK1",
             questionEn = "Complete neutralization products: HCl(aq) + NaOH(aq) → ?",
             questionAr = "أكمل نواتج التعادل: HCl + NaOH → ?",
             optionsEn = "NaCl + H₂O|NaH + ClO|Na₂O + H₂|Cl₂ + NaOH",
@@ -632,7 +656,8 @@ object ChemSeedDataCatalog {
 
         // Unit 5 (6 Qs)
         QuizQuestionEntity(
-            id = "q_u5_1", unitId = "unit_5", questionType = "MCQ",
+            id = "q_u5_1", unitId = "unit_5", lessonId = "u5_l1",
+            questionType = "MCQ", difficultyLevel = "EASY", dokLevel = "DOK1",
             questionEn = "According to Kinetic Molecular Theory, doubling Kelvin temperature of an ideal gas:",
             questionAr = "وفق نظرية الحركة الجزيئية، مضاعفة درجة الحرارة بالكلفن لغاز مثالي:",
             optionsEn = "Stops particles|Doubles average kinetic energy|Halves pressure at fixed V|Turns gas solid",
@@ -642,7 +667,8 @@ object ChemSeedDataCatalog {
             explanationAr = "متوسط الطاقة الحركية للجسيمات يتناسب طردياً مع درجة الحرارة المطلقة بالكلفن."
         ),
         QuizQuestionEntity(
-            id = "q_u5_2", unitId = "unit_5", questionType = "STOICHIOMETRY",
+            id = "q_u5_2", unitId = "unit_5", lessonId = "u5_l1",
+            questionType = "STOICHIOMETRY", difficultyLevel = "MEDIUM", dokLevel = "DOK2", visualAssetId = "vis_boyle",
             questionEn = "Boyle's Law: A 4.0 L gas sample at 1.0 atm is compressed to 2.0 L at constant T. Find final pressure.",
             questionAr = "قانون بويل: غاز حجمه 4.0 لتر عند ضغط 1.0 atm ضُغط إلى 2.0 لتر بثبات الحرارة. ما الضغط الجديد؟",
             optionsEn = "0.5 atm|1.0 atm|2.0 atm|4.0 atm",
@@ -652,7 +678,8 @@ object ChemSeedDataCatalog {
             explanationAr = "P₂ = (1.0 × 4.0) / 2.0 = 2.0 atm."
         ),
         QuizQuestionEntity(
-            id = "q_u5_3", unitId = "unit_5", questionType = "TRUE_FALSE",
+            id = "q_u5_3", unitId = "unit_5", lessonId = "u5_l3",
+            questionType = "TRUE_FALSE", difficultyLevel = "MEDIUM", dokLevel = "DOK2",
             questionEn = "True or False: Adding a catalyst increases ΔH while keeping Activation Energy Ea unchanged.",
             questionAr = "صح أم خطأ: العامل الحفاز يزيد ΔH بينما يترك طاقة التنشيط Ea ثابتة.",
             optionsEn = "True|False", optionsAr = "صح|خطأ", correctAnswer = "1",
@@ -660,7 +687,8 @@ object ChemSeedDataCatalog {
             explanationAr = "DOK2: خطأ! العامل الحفاز يخفض طاقة التنشيط Ea فقط ولا يغير ΔH."
         ),
         QuizQuestionEntity(
-            id = "q_u5_4", unitId = "unit_5", questionType = "MCQ",
+            id = "q_u5_4", unitId = "unit_5", lessonId = "u5_l2",
+            questionType = "MCQ", difficultyLevel = "MEDIUM", dokLevel = "DOK2", visualAssetId = "vis_enthalpy",
             questionEn = "An energy profile shows reactants at 60 kJ and products at 20 kJ. Calculate ΔH.",
             questionAr = "في مخطط طاقة، طاقة المتفاعلات 60 kJ والنواتج 20 kJ. احسب ΔH.",
             optionsEn = "+40 kJ (Endothermic)|-40 kJ (Exothermic)|+80 kJ (Exothermic)|0 kJ",
@@ -670,7 +698,8 @@ object ChemSeedDataCatalog {
             explanationAr = "ΔH = 20 - 60 = -40 kJ (تفاعل طارد للحرارة)."
         ),
         QuizQuestionEntity(
-            id = "q_u5_5", unitId = "unit_5", questionType = "ORDERING",
+            id = "q_u5_5", unitId = "unit_5", lessonId = "u5_l3",
+            questionType = "ORDERING", difficultyLevel = "HARD", dokLevel = "DOK3",
             questionEn = "Order reaction speed from SLOWEST to FASTEST for CaCO₃ + HCl:",
             questionAr = "رتّب سرعة تفاعل CaCO₃ + HCl من الأبطأ إلى الأسرع:",
             optionsEn = "Cold lump < Room chip < Hot powder|Hot powder < Room chip < Cold lump|Room chip < Cold lump < Hot powder|Hot powder < Cold lump < Room chip",
@@ -680,7 +709,8 @@ object ChemSeedDataCatalog {
             explanationAr = "DOK3: ارتفاع الحرارة وزيادة مساحة السطح (المسحوق) يسرّعان التصادمات الفعالة."
         ),
         QuizQuestionEntity(
-            id = "q_u5_6", unitId = "unit_5", questionType = "MCQ",
+            id = "q_u5_6", unitId = "unit_5", lessonId = "u5_l3",
+            questionType = "MCQ", difficultyLevel = "MEDIUM", dokLevel = "DOK2",
             questionEn = "Why do catalytic converters speed up exhaust purification?",
             questionAr = "لماذا تسرّع المحولات الحفازة تنقية عوادم السيارات؟",
             optionsEn = "They freeze the exhaust|They provide an alternate pathway with lower Ea|They add extra CO₂ fuel|They eliminate collision theory",
@@ -690,9 +720,10 @@ object ChemSeedDataCatalog {
             explanationAr = "تتيح نسبة أكبر من التصادمات الفعالة بخفض طاقة التنشيط."
         ),
 
-        // Expanded DOK1-DOK3 Bank (+2 per unit = 40 total questions)
+        // Expanded DOK1-DOK3 Bank (+2 per unit = 40 base questions)
         QuizQuestionEntity(
-            id = "q_u1_7", unitId = "unit_1", questionType = "MCQ",
+            id = "q_u1_7", unitId = "unit_1", lessonId = "u1_l4",
+            questionType = "MCQ", difficultyLevel = "EASY", dokLevel = "DOK1",
             questionEn = "During an atomic emission flame test, Copper(II) chloride (Cu²⁺) turns the Bunsen flame:",
             questionAr = "في اختبار اللهب لأيونات النحاس Cu²⁺، يتلون اللهب باللون:",
             optionsEn = "Crimson Red|Emerald Green|Pale White|Colorless",
@@ -702,7 +733,8 @@ object ChemSeedDataCatalog {
             explanationAr = "تبعث إلكترونات النحاس المثارة طيفاً مميزاً باللون الأخضر الزمردي."
         ),
         QuizQuestionEntity(
-            id = "q_u1_8", unitId = "unit_1", questionType = "MCQ",
+            id = "q_u1_8", unitId = "unit_1", lessonId = "u1_l2",
+            questionType = "MCQ", difficultyLevel = "MEDIUM", dokLevel = "DOK2",
             questionEn = "Which electron configuration belongs to neutral Chlorine (Z = 17)?",
             questionAr = "ما التوزيع الإلكتروني الصحيح لذرة الكلور المتعادلة (Z = 17)؟",
             optionsEn = "1s² 2s² 2p⁶ 3s² 3p⁵|1s² 2s² 2p⁶ 3s¹|1s² 2s² 2p⁴|1s² 2s² 2p⁶ 3s² 3p⁶",
@@ -712,7 +744,8 @@ object ChemSeedDataCatalog {
             explanationAr = "مجموع الإلكترونات 17 في المستويات التصاعدية وتقع في المجموعة 17."
         ),
         QuizQuestionEntity(
-            id = "q_u2_7", unitId = "unit_2", questionType = "MCQ",
+            id = "q_u2_7", unitId = "unit_2", lessonId = "u2_l4",
+            questionType = "MCQ", difficultyLevel = "MEDIUM", dokLevel = "DOK2",
             questionEn = "Which aqueous solution lights a conductivity tester bulb most brightly?",
             questionAr = "أي محلول مائي يضيء مصباح دائرة التوصيل الكهربائي بأقوى شدة؟",
             optionsEn = "Sucrose C₁₂H₂₂O₁₁(aq)|Pure distilled H₂O|Dissolved NaCl(aq)|Vegetable oil",
@@ -722,7 +755,8 @@ object ChemSeedDataCatalog {
             explanationAr = "ملح الطعام إلكتروليت قوي يتفكك كلياً إلى أيونات Na⁺ وCl⁻ الحرة."
         ),
         QuizQuestionEntity(
-            id = "q_u2_8", unitId = "unit_2", questionType = "MCQ",
+            id = "q_u2_8", unitId = "unit_2", lessonId = "u2_l4",
+            questionType = "MCQ", difficultyLevel = "HARD", dokLevel = "DOK3",
             questionEn = "DOK3: Why is CO₂ a nonpolar molecule even though each C=O bond is polar?",
             questionAr = "DOK3: لماذا يُعد جزيء CO₂ غير قطبي رغم أن رابطة C=O قطبية؟",
             optionsEn = "Carbon has no electrons|Its linear 180° shape cancels opposing bond dipoles|Oxygen is a metal|It forms hydrogen bonds",
@@ -732,7 +766,8 @@ object ChemSeedDataCatalog {
             explanationAr = "التماثل الخطي بزاوية 180° يلغي تأثير الاستقطاب المتعاكس بين ذرتي الأكسجين."
         ),
         QuizQuestionEntity(
-            id = "q_u3_7", unitId = "unit_3", questionType = "MCQ",
+            id = "q_u3_7", unitId = "unit_3", lessonId = "u3_l2",
+            questionType = "MCQ", difficultyLevel = "MEDIUM", dokLevel = "DOK2",
             questionEn = "In Zn(s) + CuSO₄(aq) → ZnSO₄(aq) + Cu(s), why does Zinc displace Copper?",
             questionAr = "في تفاعل Zn + CuSO₄ → ZnSO₄ + Cu، لماذا يحل الخارصين محل النحاس؟",
             optionsEn = "Copper is liquid|Zinc sits higher on the metal activity series than Copper|Zinc is a noble gas|Water freezes copper",
@@ -742,7 +777,8 @@ object ChemSeedDataCatalog {
             explanationAr = "الفلز الأنشط يتأكسد بسهولة ويحل محل أيونات الفلز الأقل نشاطاً في المحلول."
         ),
         QuizQuestionEntity(
-            id = "q_u3_8", unitId = "unit_3", questionType = "STOICHIOMETRY",
+            id = "q_u3_8", unitId = "unit_3", lessonId = "u3_l3",
+            questionType = "STOICHIOMETRY", difficultyLevel = "EASY", dokLevel = "DOK1", visualAssetId = "vis_mole",
             questionEn = "How many moles are present in 100.0 g of CaCO₃ (M = 100.0 g/mol)?",
             questionAr = "كم عدد المولات في 100.0 جم من كربونات الكالسيوم CaCO₃ (M = 100.0 جم/مول)؟",
             optionsEn = "0.25 mol|0.50 mol|1.00 mol|2.00 mol",
@@ -752,7 +788,8 @@ object ChemSeedDataCatalog {
             explanationAr = "n = m / M = 100.0 / 100.0 = 1.00 مول."
         ),
         QuizQuestionEntity(
-            id = "q_u4_7", unitId = "unit_4", questionType = "STOICHIOMETRY",
+            id = "q_u4_7", unitId = "unit_4", lessonId = "u4_l3",
+            questionType = "STOICHIOMETRY", difficultyLevel = "MEDIUM", dokLevel = "DOK2",
             questionEn = "Titration: 25.0 mL of HCl neutralizes completely with 25.0 mL of 0.50 M NaOH. What is HCl molarity?",
             questionAr = "معايرة: تعادل 25.0 مل من HCl تماماً مع 25.0 مل من NaOH بتركيز 0.50 M. ما تركيز الحمض؟",
             optionsEn = "0.25 M|0.50 M|1.00 M|2.00 M",
@@ -762,7 +799,8 @@ object ChemSeedDataCatalog {
             explanationAr = "بتطبيق MₐVₐ = M_bV_b يكون تركيز الحمض 0.50 M."
         ),
         QuizQuestionEntity(
-            id = "q_u4_8", unitId = "unit_4", questionType = "MCQ",
+            id = "q_u4_8", unitId = "unit_4", lessonId = "u4_l1",
+            questionType = "MCQ", difficultyLevel = "MEDIUM", dokLevel = "DOK2", visualAssetId = "vis_ph",
             questionEn = "In Red Cabbage natural indicator, a basic solution (pH > 8) shifts from violet toward:",
             questionAr = "في كاشف الملفوف الأحمر الطبيعي، يتحول المحلول القاعدي (pH > 8) من البنفسجي إلى:",
             optionsEn = "Bright Red|Turquoise / Blue-Green|Colorless|Black",
@@ -772,7 +810,8 @@ object ChemSeedDataCatalog {
             explanationAr = "صبغة الأنثوسيانين تتحول للأحمر في الحمض وللتركواز والأخضر في القواعد."
         ),
         QuizQuestionEntity(
-            id = "q_u5_7", unitId = "unit_5", questionType = "STOICHIOMETRY",
+            id = "q_u5_7", unitId = "unit_5", lessonId = "u5_l1",
+            questionType = "STOICHIOMETRY", difficultyLevel = "MEDIUM", dokLevel = "DOK2",
             questionEn = "Charles's Law: A 2.0 L Helium balloon at 300 K is heated to 600 K at constant pressure. New volume?",
             questionAr = "قانون شارل: بالون هيليوم حجمه 2.0 لتر عند 300 K سُخّن إلى 600 K بثبات الضغط. الحجم الجديد؟",
             optionsEn = "1.0 L|2.0 L|4.0 L|6.0 L",
@@ -782,7 +821,8 @@ object ChemSeedDataCatalog {
             explanationAr = "يتناسب الحجم طردياً مع الحرارة بالكلفن: 2.0 × (600/300) = 4.0 لتر."
         ),
         QuizQuestionEntity(
-            id = "q_u5_8", unitId = "unit_5", questionType = "MCQ",
+            id = "q_u5_8", unitId = "unit_5", lessonId = "u5_l5",
+            questionType = "MCQ", difficultyLevel = "HARD", dokLevel = "DOK3", visualAssetId = "vis_equilibrium",
             questionEn = "DOK3: In N₂O₄(colorless) + Heat ⇌ 2NO₂(brown), placing the sealed tube in HOT water shifts equilibrium:",
             questionAr = "DOK3: في الاتزان N₂O₄(عديم اللون) + حرارة ⇌ 2NO₂(بني)، وضع الأنبوب في ماء ساخن يزيح الاتزان نحو:",
             optionsEn = "Right (darker brown NO₂)|Left (paler colorless N₂O₄)|Freezes solid|Zero shift",
@@ -791,7 +831,7 @@ object ChemSeedDataCatalog {
             explanationEn = "Le Chatelier: adding heat to an endothermic forward reaction drives it toward products (brown NO₂).",
             explanationAr = "وفق مبدأ لوشاتيليه، التسخين يدفع التفاعل الماص للحرارة نحو النواتج (NO₂ البني)."
         )
-    ) + ChemSeedExtendedLessons.extraQuizQuestions
+    ) + ChemSeedExtendedLessons.extraQuizQuestions + ChemQuizBankUnit12.questions + ChemQuizBankUnit34.questions + ChemQuizBankUnit5.questions
 
     val labReport = LabReportEntity(
         title = "Endothermic Gas Evolution: Vinegar & Baking Soda",
@@ -830,14 +870,14 @@ object ChemSeedDataCatalog {
             className = "Grade 10 - Section A (Advanced)",
             gradeSection = "Grade 10 - Section A",
             joinCode = "CHEM10A",
-            teacherNotes = "Prepared by Mr. Omar Farajallah • Morning lab cohort",
+            teacherNotes = "Prepared by: Mrs. Israa Abu Saada • Morning lab cohort",
             announcementText = "Complete Vinegar & Baking Soda and Burette Titration labs this week."
         ),
         TeacherClassEntity(
             className = "Grade 10 - Section B (General)",
             gradeSection = "Grade 10 - Section B",
             joinCode = "CHEM10B",
-            teacherNotes = "Prepared by Mr. Omar Farajallah • Afternoon bilingual cohort",
+            teacherNotes = "Prepared by: Mrs. Israa Abu Saada • Afternoon bilingual cohort",
             announcementText = "Review Unit 1 atomic structure with Game City challenges."
         )
     )
@@ -877,13 +917,13 @@ object ChemSeedDataCatalog {
             isSubmitted = true,
             studentSubmissionText = "Completed atom builder game and exit ticket!",
             teacherGrade = "92/100",
-            teacherFeedback = "Excellent neutron calculations! Keep going — Mr. Omar Farajallah"
+            teacherFeedback = "Excellent neutron calculations! Keep going — Mrs. Israa Abu Saada"
         )
     )
 
     val chatMessages = listOf(
         LocalChatMessageEntity(
-            senderName = "Mr. Omar Farajallah",
+            senderName = "Mrs. Israa Abu Saada",
             senderRole = "TEACHER",
             messageText = "Welcome to Chemistry Universe! Try the Vinegar + Baking Soda simulation and Burette Titration lab. | أهلاً بكم في عالم الكيمياء! جرّبوا محاكاة الخل والبيكربونات والمعايرة بالسحاحة.",
             timestamp = System.currentTimeMillis() - 3600_000L
@@ -895,7 +935,7 @@ object ChemSeedDataCatalog {
             timestamp = System.currentTimeMillis() - 1800_000L
         ),
         LocalChatMessageEntity(
-            senderName = "Mr. Omar Farajallah",
+            senderName = "Mrs. Israa Abu Saada",
             senderRole = "TEACHER",
             messageText = "Yes, excellent observation! Thermal energy is absorbed as carbonic acid decomposes into water and CO₂. | نعم، ملاحظة ممتازة! التفاعل يمتص حرارة لتفكك حمض الكربونيك.",
             timestamp = System.currentTimeMillis() - 900_000L

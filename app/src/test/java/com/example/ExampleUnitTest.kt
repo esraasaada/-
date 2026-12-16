@@ -1,7 +1,9 @@
 package com.example
 
+import com.example.audio.ArabicIntroClip
 import com.example.data.ai.ChemAiTeacherEngine
 import com.example.data.ai.GeminiChemClient
+import com.example.data.ai.TutorActionMode
 import com.example.data.local.ChemDatabase
 import com.example.data.local.GameScoreEntity
 import com.example.data.local.LessonStudyNoteEntity
@@ -25,14 +27,17 @@ import com.example.domain.model.TeacherAttribution
 import com.example.domain.model.UnconfiguredCloudSyncGateway
 import com.example.ui.ChemUiState
 import com.example.ui.i18n.stringsFor
+import com.example.ui.screens.buildBalancedQuizQuestions
 import com.example.utils.ChemBackupHelper
 import com.example.utils.CsvExportHelper
+import kotlin.random.Random
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class ExampleUnitTest {
     @Test
@@ -93,8 +98,8 @@ class ExampleUnitTest {
         assertEquals("عالم الكيمياء", ar.appTitle)
         assertEquals("عربي", en.switchLangLabel)
         assertEquals("EN", ar.switchLangLabel)
-        assertTrue(TeacherAttribution.NAME_EN.contains("Omar Farajallah"))
-        assertTrue(TeacherAttribution.NAME_AR.contains("عمر فرج الله"))
+        assertTrue(TeacherAttribution.NAME_EN.contains("Mrs. Israa Abu Saada"))
+        assertTrue(TeacherAttribution.NAME_AR.contains("إسراء أبو سعادة"))
     }
 
     @Test
@@ -103,7 +108,7 @@ class ExampleUnitTest {
         assertFalse(defaults.isDarkMode)
         assertEquals(0.90f, defaults.speechRate, 0.001f)
         assertTrue(defaults.animationsEnabled)
-        assertEquals("Mr. Omar Farajallah", defaults.teacherName)
+        assertEquals("Mrs. Israa Abu Saada", defaults.teacherName)
         assertFalse(defaults.teacherLockEnabled)
         assertEquals("2026", defaults.teacherPinCode)
     }
@@ -181,12 +186,15 @@ class ExampleUnitTest {
         assertEquals(7.0, titrationReadout.phValue, 0.25)
         assertTrue(titrationReadout.challengePassed)
 
-        // Dynamic analyte HCl molarity equivalence checks (25 mL HCl vs 0.50 M NaOH)
-        assertEquals(7.0, VirtualLabCatalog20.titrationPhForNaohAdded(12.5f, 0.25), 0.05)
-        assertEquals(7.0, VirtualLabCatalog20.titrationPhForNaohAdded(25.0f, 0.50), 0.05)
-        assertEquals(7.0, VirtualLabCatalog20.titrationPhForNaohAdded(37.5f, 0.75), 0.05)
-        assertTrue(VirtualLabCatalog20.evaluateReadout(specTitration, 12.5f, 1, 1f, acidMolarity = 0.25).challengePassed)
-        assertTrue(VirtualLabCatalog20.evaluateReadout(specTitration, 37.5f, 2, 1f, acidMolarity = 0.75).challengePassed)
+        // Dynamic analyte HCl molarity & volume Va equivalence checks (HCl vs 0.50 M NaOH)
+        assertEquals(7.0, VirtualLabCatalog20.titrationPhForNaohAdded(12.5f, 0.25, 25.0), 0.05)
+        assertEquals(7.0, VirtualLabCatalog20.titrationPhForNaohAdded(25.0f, 0.50, 25.0), 0.05)
+        assertEquals(7.0, VirtualLabCatalog20.titrationPhForNaohAdded(10.0f, 0.50, 10.0), 0.05)
+        assertEquals(7.0, VirtualLabCatalog20.titrationPhForNaohAdded(30.0f, 0.50, 30.0), 0.05)
+        assertEquals(7.0, VirtualLabCatalog20.titrationPhForNaohAdded(37.5f, 0.75, 25.0), 0.05)
+        assertTrue(VirtualLabCatalog20.evaluateReadout(specTitration, 12.5f, 1, 1f, acidMolarity = 0.25, analyteVolumeMl = 25.0).challengePassed)
+        assertTrue(VirtualLabCatalog20.evaluateReadout(specTitration, 20.0f, 0, 1f, acidMolarity = 0.50, analyteVolumeMl = 20.0).challengePassed)
+        assertTrue(VirtualLabCatalog20.evaluateReadout(specTitration, 37.5f, 2, 1f, acidMolarity = 0.75, analyteVolumeMl = 25.0).challengePassed)
 
         val targetParams = mapOf(
             "vinegar_baking_soda" to Triple(150f, 2, 1f),
@@ -264,9 +272,18 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun `offline AI teacher engine solves molar mass and diagnoses quiz performance`() {
+    fun `offline AI teacher engine supports pedagogical modes and solves molar mass`() {
         val reply = ChemAiTeacherEngine.answerQuestion("Ca(OH)2", false, ChemSeedData.initialLessons, emptyList())
         assertTrue(reply.formulaHint.contains("74."))
+        val activeLesson = ChemSeedData.initialLessons.first { it.id == "u4_l3" }
+        val simplified = ChemAiTeacherEngine.answerQuestion("titration", true, ChemSeedData.initialLessons, emptyList(), activeLesson, TutorActionMode.SIMPLIFY)
+        assertTrue(simplified.titleEn.contains(activeLesson.titleEn))
+        assertTrue(simplified.bodyEn.isNotBlank())
+        val reexplained = ChemAiTeacherEngine.answerQuestion("", false, ChemSeedData.initialLessons, emptyList(), activeLesson, TutorActionMode.REEXPLAIN)
+        assertTrue(reexplained.bodyAr.isNotBlank() && reexplained.bodyEn.isNotBlank())
+        val extraEx = ChemAiTeacherEngine.answerQuestion("", false, ChemSeedData.initialLessons, emptyList(), activeLesson, TutorActionMode.EXTRA_EXAMPLE)
+        assertTrue(extraEx.formulaHint.isNotBlank())
+
         val diag = ChemAiTeacherEngine.buildDiagnosticReply(
             attempts = listOf(QuizAttemptEntity(unitId = "unit_4", unitTitleEn = "Unit 4", unitTitleAr = "الوحدة 4", modeLabel = "TIMED", score = 2, totalQuestions = 5, configuredSeconds = 120, elapsedSeconds = 90, autoSubmitted = false)),
             lessons = ChemSeedData.initialLessons,
@@ -276,10 +293,20 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun `gemini client validates keys cleanly and falls back offline`() = runTest {
+    fun `gemini client strips student PII, validates endpoints, and falls back offline`() = runTest {
         assertFalse(GeminiChemClient.isApiKeyConfigured(""))
         assertFalse(GeminiChemClient.isApiKeyConfigured("MY_GEMINI_API_KEY"))
         assertTrue(GeminiChemClient.isApiKeyConfigured("AIzaFakeTestKeyForUnitCheck12345"))
+
+        val scrubbed = GeminiChemClient.stripStudentPii(
+            rawText = "Hi, I am Layla Mansour (layla@school.ae, +971501234567, ID 987654). Explain pH!",
+            knownStudentNames = listOf("Layla Mansour", "Grade 10 Student")
+        )
+        assertFalse(scrubbed.contains("Layla Mansour"))
+        assertFalse(scrubbed.contains("layla@school.ae"))
+        assertFalse(scrubbed.contains("971501234567"))
+        assertFalse(scrubbed.contains("987654"))
+        assertTrue(scrubbed.contains("Explain pH"))
 
         val reply = GeminiChemClient.askTutor(
             query = "What is the molar mass of H2O?",
@@ -288,6 +315,7 @@ class ExampleUnitTest {
             preferCloudGemini = true,
             lessons = ChemSeedData.initialLessons,
             attempts = emptyList(),
+            knownStudentNames = listOf("Layla Mansour"),
             apiKeyOverride = ""
         )
         assertFalse(reply.isCloudAi)
@@ -307,21 +335,32 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun `quiz bank has 56+ bilingual questions across all 5 units and visual diagrams without stale lab ids`() {
-        assertTrue(ChemSeedData.initialQuizQuestions.size >= 56)
-        val unitCounts = ChemSeedData.initialQuizQuestions.groupingBy { it.unitId }.eachCount()
+    fun `quiz bank has 250+ balanced bilingual questions across 5 units and 25 lessons with DOK and visual assets`() {
+        val allQ = ChemSeedData.initialQuizQuestions
+        assertTrue("Expected >= 250 questions, got ${allQ.size}", allQ.size >= 250)
+        assertEquals(allQ.size, allQ.map { it.id }.toSet().size)
+
+        val unitCounts = allQ.groupingBy { it.unitId }.eachCount()
         assertEquals(5, unitCounts.size)
-        unitCounts.values.forEach { count -> assertTrue(count >= 10) }
+        unitCounts.values.forEach { count -> assertTrue("Expected >= 50 per unit, got $count", count >= 50) }
 
-        val visualIds = ChemSeedData.initialQuizQuestions.map { it.id }.filter { it.startsWith("q_vis_") }
-        assertTrue(visualIds.size >= 5)
+        val lessonIds = ChemSeedData.initialLessons.map { it.id }.toSet()
+        val lessonCounts = allQ.filter { it.lessonId in lessonIds }.groupingBy { it.lessonId }.eachCount()
+        assertEquals(25, lessonCounts.size)
+        lessonCounts.forEach { (lid, cnt) -> assertTrue("Expected >= 10 questions for $lid, got $cnt", cnt >= 10) }
 
-        val types = ChemSeedData.initialQuizQuestions.map { it.questionType }.toSet()
+        val dokSet = allQ.map { it.dokLevel }.toSet()
+        assertTrue("DOK1" in dokSet && "DOK2" in dokSet && "DOK3" in dokSet)
+
+        val visualAssets = allQ.mapNotNull { it.visualAssetId.takeIf { v -> v.isNotBlank() } }.toSet()
+        assertEquals(12, visualAssets.size)
+
+        val types = allQ.map { it.questionType }.toSet()
         assertTrue("MCQ" in types)
         assertTrue("TRUE_FALSE" in types)
         assertTrue("MATCHING" in types)
         assertTrue("SHORT_ANSWER" in types)
-        ChemSeedData.initialQuizQuestions.forEach { q ->
+        allQ.forEach { q ->
             assertTrue(q.questionEn.isNotBlank())
             assertTrue(q.questionAr.isNotBlank())
             assertTrue(q.correctAnswer.isNotBlank())
@@ -330,10 +369,21 @@ class ExampleUnitTest {
             if (q.questionType != "SHORT_ANSWER" && q.optionsEn.isNotBlank()) {
                 val enOpts = q.optionsEn.split("|")
                 val arOpts = q.optionsAr.split("|")
-                assertEquals(enOpts.size, arOpts.size)
-                assertTrue(q.correctAnswer.toInt() in enOpts.indices)
+                assertEquals("Option count mismatch on ${q.id}", enOpts.size, arOpts.size)
+                assertTrue("Invalid answer index on ${q.id}", q.correctAnswer.toInt() in enOpts.indices)
             }
         }
+
+        // Balanced stratified draw across all 5 units
+        val drawnAll = buildBalancedQuizQuestions(allQ, selectedUnitId = "all", quizTypeTag = "ASSESSMENT", random = Random(42))
+        assertEquals(15, drawnAll.size)
+        assertEquals(5, drawnAll.map { it.unitId }.toSet().size)
+        assertTrue(drawnAll.any { it.visualAssetId.isNotBlank() || it.id.startsWith("q_vis_") })
+
+        // Filter by DOK3
+        val drawnDok3 = buildBalancedQuizQuestions(allQ, selectedUnitId = "unit_4", dokFilter = "DOK3", random = Random(7))
+        assertTrue(drawnDok3.isNotEmpty())
+        assertTrue(drawnDok3.all { it.dokLevel == "DOK3" || "DOK3" in it.explanationEn })
 
         val seedLabIds = ChemSeedData.initialVirtualLabs.map { it.id }.toSet()
         assertFalse("gas_laws_kmt" in seedLabIds)
@@ -341,8 +391,8 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun `room database provides explicit non-destructive migrations across all schema versions`() {
-        assertEquals(4, ChemDatabase.ALL_MIGRATIONS.size)
+    fun `room database provides explicit non-destructive migrations across all schema versions v1 to v6`() {
+        assertEquals(5, ChemDatabase.ALL_MIGRATIONS.size)
         assertEquals(1, ChemDatabase.ALL_MIGRATIONS[0].startVersion)
         assertEquals(2, ChemDatabase.ALL_MIGRATIONS[0].endVersion)
         assertEquals(2, ChemDatabase.ALL_MIGRATIONS[1].startVersion)
@@ -351,6 +401,8 @@ class ExampleUnitTest {
         assertEquals(4, ChemDatabase.ALL_MIGRATIONS[2].endVersion)
         assertEquals(4, ChemDatabase.ALL_MIGRATIONS[3].startVersion)
         assertEquals(5, ChemDatabase.ALL_MIGRATIONS[3].endVersion)
+        assertEquals(5, ChemDatabase.ALL_MIGRATIONS[4].startVersion)
+        assertEquals(6, ChemDatabase.ALL_MIGRATIONS[4].endVersion)
     }
 
     @Test
@@ -411,5 +463,24 @@ class ExampleUnitTest {
         val afterFeedback = InvestigationCatalog.evaluateEvidenceQuality(afterRun, isArabic = false)
         assertEquals(100, afterFeedback.readinessScore)
         assertTrue(afterFeedback.improvements.isEmpty())
+    }
+
+    @Test
+    fun `all 7 bundled arabic intro mp3 clips exist in assets with unique paths and transcripts`() {
+        val clips = ArabicIntroClip.entries
+        assertEquals(7, clips.size)
+        assertEquals(clips.size, clips.map { it.assetPath }.toSet().size)
+
+        val assetsRoots = listOf(File("src/main/assets"), File("app/src/main/assets"))
+        val assetsRoot = assetsRoots.firstOrNull { it.exists() }
+        assertNotNull("Expected assets folder under src/main/assets", assetsRoot)
+
+        clips.forEach { clip ->
+            assertTrue(clip.assetPath.startsWith("audio/ar/"))
+            assertTrue(clip.assetPath.endsWith(".mp3"))
+            assertTrue(clip.transcriptAr.isNotBlank())
+            val mp3File = File(assetsRoot!!, clip.assetPath)
+            assertTrue("Missing bundled MP3: ${mp3File.path}", mp3File.exists() && mp3File.length() > 10_000L)
+        }
     }
 }

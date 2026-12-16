@@ -465,9 +465,9 @@ object VirtualLabCatalog20 {
 
     val byId: Map<String, VirtualExperimentSpec> = experiments.associateBy { it.id }
 
-    fun titrationPhForNaohAdded(addedMl: Float, acidMolarity: Double = 0.50): Double {
-        // Simulates 25.0 mL of HCl (acidMolarity) titrated with 0.50 M NaOH
-        val va = 25.0
+    fun titrationPhForNaohAdded(addedMl: Float, acidMolarity: Double = 0.50, analyteVolumeMl: Double = 25.0): Double {
+        // Simulates analyteVolumeMl of HCl (acidMolarity) titrated with 0.50 M NaOH
+        val va = analyteVolumeMl.coerceIn(5.0, 50.0)
         val ma = acidMolarity.coerceIn(0.10, 1.00)
         val mb = 0.50
         val vb = addedMl.toDouble().coerceIn(0.0, 50.0)
@@ -493,7 +493,8 @@ object VirtualLabCatalog20 {
         param1: Float,
         param2Index: Int,
         progress: Float,
-        acidMolarity: Double = 0.50
+        acidMolarity: Double = 0.50,
+        analyteVolumeMl: Double = 25.0
     ): LabSimulationReadout {
         val p = progress.coerceIn(0f, 1f)
         return when (spec.id) {
@@ -563,8 +564,9 @@ object VirtualLabCatalog20 {
                 )
             }
             "titration_burette" -> {
-                val eqVol = ((25.0 * acidMolarity) / 0.50).toFloat()
-                val ph = titrationPhForNaohAdded(param1, acidMolarity)
+                val va = analyteVolumeMl.coerceIn(5.0, 50.0)
+                val eqVol = ((va * acidMolarity) / 0.50).toFloat()
+                val ph = titrationPhForNaohAdded(param1, acidMolarity, va)
                 val liquidColor = when (param2Index) {
                     0 -> when { // Phenolphthalein: colorless < 8.2, pale pink 8.2..10.0, magenta > 10.0
                         ph < 8.0 -> 0xFFE3F4F6
@@ -590,21 +592,22 @@ object VirtualLabCatalog20 {
                 }
                 val nearEq = abs(param1 - eqVol) <= 0.55f
                 val eqStr = String.format(java.util.Locale.US, "%.1f", eqVol)
+                val vaStr = String.format(java.util.Locale.US, "%.0f", va)
                 val obsEn = when {
-                    param1 <= 0.05f -> "Initial analyte: 25.0 mL HCl (${String.format(java.util.Locale.US, "%.2f", acidMolarity)} M) at pH ${String.format(java.util.Locale.US, "%.2f", ph)}. Equivalence Point = $eqStr mL. Add NaOH drops from burette!"
-                    nearEq -> "EQUIVALENCE & ENDPOINT HIT at ${String.format(java.util.Locale.US, "%.1f", param1)} mL (pH ${String.format(java.util.Locale.US, "%.2f", ph)})! Equivalence Point (pH=7.00 at $eqStr mL) vs Indicator shift shown clearly."
-                    param1 < eqVol - 0.55f -> "Still acidic (${String.format(java.util.Locale.US, "%.1f", param1)} / $eqStr mL, pH ${String.format(java.util.Locale.US, "%.2f", ph)}). Drip slower near $eqStr mL!"
-                    else -> "OVERSHOOT past $eqStr mL (${String.format(java.util.Locale.US, "%.1f", param1)} mL, pH ${String.format(java.util.Locale.US, "%.2f", ph)}). Reset burette and switch to +0.1 mL drops near equivalence!"
+                    param1 <= 0.05f -> "Initial analyte: $vaStr mL HCl at pH ${String.format(java.util.Locale.US, "%.2f", ph)}. Add 0.50 M NaOH drops slowly from burette!"
+                    nearEq -> "EQUIVALENCE & ENDPOINT HIT at ${String.format(java.util.Locale.US, "%.1f", param1)} mL (pH ${String.format(java.util.Locale.US, "%.2f", ph)})!"
+                    param1 < eqVol - 0.55f -> "Still acidic (${String.format(java.util.Locale.US, "%.1f", param1)} mL added, pH ${String.format(java.util.Locale.US, "%.2f", ph)}). Drip slower near equivalence!"
+                    else -> "OVERSHOOT past $eqStr mL (${String.format(java.util.Locale.US, "%.1f", param1)} mL, pH ${String.format(java.util.Locale.US, "%.2f", ph)}). Reset burette and use +0.1 mL micro-drops!"
                 }
                 val obsAr = when {
-                    param1 <= 0.05f -> "المحلول الابتدائي: 25.0 مل HCl (${String.format(java.util.Locale.US, "%.2f", acidMolarity)} M)، pH=${String.format(java.util.Locale.US, "%.2f", ph)}. نقطة التكافؤ المتوقعة = $eqStr مل. ابدأ التقطير!"
+                    param1 <= 0.05f -> "المحلول الابتدائي: $vaStr مل HCl (pH=${String.format(java.util.Locale.US, "%.2f", ph)}). أضف قطرات NaOH بتركيز 0.50 M تدريجياً!"
                     nearEq -> "إصابة دقيقة لنقطة التكافؤ والنهاية عند ${String.format(java.util.Locale.US, "%.1f", param1)} مل (pH ${String.format(java.util.Locale.US, "%.2f", ph)})!"
-                    param1 < eqVol - 0.55f -> "المحلول لا يزال حمضياً (${String.format(java.util.Locale.US, "%.1f", param1)} / $eqStr مل، pH=${String.format(java.util.Locale.US, "%.2f", ph)}). قطّر ببطء!"
-                    else -> "تجاوزت نقطة التكافؤ ($eqStr مل ← pH=${String.format(java.util.Locale.US, "%.2f", ph)})! أعد التصفير واستخدم قطرة +0.1 مل."
+                    param1 < eqVol - 0.55f -> "المحلول لا يزال حمضياً (${String.format(java.util.Locale.US, "%.1f", param1)} مل، pH=${String.format(java.util.Locale.US, "%.2f", ph)}). قطّر ببطء!"
+                    else -> "تجاوزت نقطة التكافؤ (pH=${String.format(java.util.Locale.US, "%.2f", ph)})! أعد التصفير واستخدم قطرة +0.1 مل."
                 }
                 LabSimulationReadout(
                     "Burette NaOH", "سحاحة NaOH", "${String.format(java.util.Locale.US, "%.1f", param1)} mL",
-                    "Flask pH | V_eq", "pH | التكافؤ", "${String.format(java.util.Locale.US, "%.2f", ph)} | ${eqStr}mL",
+                    "Flask pH | V_a", "pH | الحجم", "${String.format(java.util.Locale.US, "%.2f", ph)} | ${vaStr}mL",
                     ph, 22.0, obsEn, obsAr, liquidColor, bubbleIntensity = 0f,
                     challengePassed = nearEq
                 )

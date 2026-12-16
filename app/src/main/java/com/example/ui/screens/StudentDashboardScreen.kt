@@ -18,12 +18,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AssignmentTurnedIn
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -36,6 +42,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,10 +53,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.local.TeacherAssignmentEntity
 import com.example.domain.game.GameCityCatalog
+import com.example.domain.lab.LabCategory
 import com.example.domain.lab.VirtualLabCatalog20
 import com.example.domain.model.StudentRank
 import com.example.ui.ChemUiState
@@ -58,6 +67,7 @@ import com.example.ui.theme.ChemAmber
 import com.example.ui.theme.ChemEmerald
 import com.example.ui.theme.JetBrainsMonoFamily
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -66,11 +76,17 @@ fun StudentDashboardScreen(
     state: ChemUiState,
     onSubmitAssignment: (TeacherAssignmentEntity, String) -> Unit,
     onOpenUnit: (String) -> Unit,
+    onOpenLesson: (String) -> Unit = {},
     onOpenAiTeacher: () -> Unit,
     onSaveCloudSyncConfig: (url: String, classCode: String, token: String) -> Unit,
     onPushCloudSync: () -> Unit,
-    onPullCloudSync: () -> Unit
+    onPullCloudSync: () -> Unit,
+    onPlayArabicIntro: () -> Unit = {},
+    onStopAudio: () -> Unit = {}
 ) {
+    DisposableEffect(Unit) {
+        onDispose { onStopAudio() }
+    }
     val isArabic = state.settings.language.isRtl
     val rank = StudentRank.forXp(state.xpPoints)
     val nextRank = StudentRank.nextRank(rank)
@@ -91,11 +107,33 @@ fun StudentDashboardScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text(
-            text = if (isArabic) "لوحة تحكم وإنجازات الطالب" else "Student Learning Dashboard",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (isArabic) "لوحة تحكم وإنجازات الطالب" else "Student Learning Dashboard",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            if (isArabic) {
+                Spacer(Modifier.size(8.dp))
+                OutlinedButton(
+                    onClick = onPlayArabicIntro,
+                    modifier = Modifier.testTag("dashboard_intro_audio_btn")
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.VolumeUp,
+                        contentDescription = "استمع للمقدمة",
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.size(6.dp))
+                    Text("استمع للمقدمة", maxLines = 1)
+                }
+            }
+        }
 
         // 6-Rank Progression & Streak Card
         Card(
@@ -141,37 +179,262 @@ fun StudentDashboardScreen(
             }
         }
 
-        // Unit Mastery Bar Chart
-        Card(modifier = Modifier.fillMaxWidth()) {
+        // Resume Last Activity Card
+        val resumeLesson = state.lessons.find { it.id == state.settings.lastOpenedLessonId }
+            ?: state.lessons.firstOrNull { !it.isCompleted }
+            ?: state.lessons.firstOrNull()
+        if (resumeLesson != null) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth().testTag("dash_resume_card")
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = if (isArabic) "استئناف آخر نشاط" else "Resume Last Activity",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "U${resumeLesson.unitOrder}.${resumeLesson.lessonOrder} • ${if (isArabic) resumeLesson.titleAr else resumeLesson.titleEn}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Button(
+                        onClick = { onOpenLesson(resumeLesson.id) },
+                        modifier = Modifier.testTag("dash_resume_btn")
+                    ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.size(4.dp))
+                        Text(if (isArabic) "متابعة" else "Continue")
+                    }
+                }
+            }
+        }
+
+        // Real Completion-Based Learning Journey Map (Units 1-5)
+        Card(modifier = Modifier.fillMaxWidth().testTag("dash_journey_map")) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Default.TrendingUp, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text(if (isArabic) "إتقان الوحدات الدراسية (1–5)" else "Unit Mastery Analytics (Units 1–5)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Icon(Icons.Default.Map, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text(
+                        text = if (isArabic) "خريطة رحلة التعلم الحقيقية (الوحدات 1–5)" else "Real Learning Journey Map (Units 1–5)",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
-                val unitProgress = state.units.sortedBy { it.orderIndex }.map { u ->
-                    val uLessons = state.lessons.filter { it.unitId == u.id }
-                    val ratio = if (uLessons.isEmpty()) 0f else uLessons.count { it.isCompleted }.toFloat() / uLessons.size
-                    u to ratio
+                Text(
+                    text = if (isArabic) "يعتمد الإتقان على إتمام الدروس، اجتياز الاختبارات (≥60%)، وإكمال تجارب المختبر." else "Mastery tracks completed lessons, quiz scores (≥60%), and completed unit labs.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                val unitJourneyNodes = remember(state.units, state.lessons, state.quizAttempts, state.virtualLabs) {
+                    state.units.sortedBy { it.orderIndex }.map { u ->
+                        val uLessons = state.lessons.filter { it.unitId == u.id }
+                        val doneLessons = uLessons.count { it.isCompleted }
+                        val lessonFrac = if (uLessons.isEmpty()) 0f else doneLessons.toFloat() / uLessons.size
+                        val unitLabCats = when (u.orderIndex) {
+                            1, 2 -> setOf(LabCategory.ATOMS_BONDING)
+                            3 -> setOf(LabCategory.REACTIONS_STOICH)
+                            4 -> setOf(LabCategory.ACIDS_SOLUTIONS)
+                            else -> setOf(LabCategory.THERMO_KINETICS, LabCategory.GASES_EQUILIBRIUM)
+                        }
+                        val unitLabIds = VirtualLabCatalog20.experiments.filter { it.category in unitLabCats }.map { it.id }.toSet()
+                        val doneUnitLabs = state.virtualLabs.count { it.id in unitLabIds && it.isCompleted }
+                        val labFrac = if (unitLabIds.isEmpty()) 0f else (doneUnitLabs.toFloat() / unitLabIds.size.coerceAtMost(3)).coerceAtMost(1f)
+                        val bestUnitQuiz = state.quizAttempts
+                            .filter { it.unitId == u.id && it.totalQuestions > 0 }
+                            .maxOfOrNull { (it.score * 100) / it.totalQuestions } ?: 0
+                        val quizPassed = bestUnitQuiz >= 60
+                        val realScore = (lessonFrac * 0.55f + (if (quizPassed) 0.25f else (bestUnitQuiz / 100f) * 0.25f) + labFrac * 0.20f).coerceIn(0f, 1f)
+                        val statusTag = when {
+                            doneLessons == uLessons.size && uLessons.isNotEmpty() && quizPassed -> "MASTERED"
+                            doneLessons > 0 || doneUnitLabs > 0 || bestUnitQuiz > 0 -> "IN_PROGRESS"
+                            else -> "START"
+                        }
+                        Triple(u, realScore, "$doneLessons/${uLessons.size} • Quiz ${bestUnitQuiz}% • Labs $doneUnitLabs" to statusTag)
+                    }
                 }
-                Canvas(modifier = Modifier.fillMaxWidth().height(110.dp)) {
-                    val count = unitProgress.size.coerceAtLeast(1)
+
+                Canvas(modifier = Modifier.fillMaxWidth().height(105.dp)) {
+                    val count = unitJourneyNodes.size.coerceAtLeast(1)
                     val slotW = size.width / count
                     val barW = slotW * 0.48f
-                    unitProgress.forEachIndexed { idx, (_, frac) ->
+                    unitJourneyNodes.forEachIndexed { idx, (_, frac, _) ->
                         val left = idx * slotW + (slotW - barW) / 2f
                         drawRect(Color(0xFF94A3B8).copy(alpha = 0.22f), Offset(left, 8f), Size(barW, size.height - 16f))
                         val bh = ((size.height - 16f) * frac).coerceAtLeast(6f)
-                        drawRect(Color(0xFF00838F), Offset(left, size.height - 8f - bh), Size(barW, bh))
+                        val barColor = if (frac >= 0.78f) ChemEmerald else Color(0xFF00838F)
+                        drawRect(barColor, Offset(left, size.height - 8f - bh), Size(barW, bh))
                     }
                 }
-                unitProgress.forEach { (u, frac) ->
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (isArabic) u.titleAr else u.titleEn, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                        Text("${(frac * 100).toInt()}%", fontFamily = JetBrainsMonoFamily, fontWeight = FontWeight.Bold)
+
+                unitJourneyNodes.forEach { (u, frac, metaPair) ->
+                    val (summaryMeta, statusTag) = metaPair
+                    val badgeLabel = when (statusTag) {
+                        "MASTERED" -> if (isArabic) "مُتقن ✓" else "Mastered ✓"
+                        "IN_PROGRESS" -> if (isArabic) "قيد التقدم" else "In Progress"
+                        else -> if (isArabic) "جاهز للبدء" else "Ready"
+                    }
+                    val badgeColor = when (statusTag) {
+                        "MASTERED" -> ChemEmerald
+                        "IN_PROGRESS" -> ChemAmber
+                        else -> MaterialTheme.colorScheme.primary
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("U${u.orderIndex}", fontFamily = JetBrainsMonoFamily, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    Text(if (isArabic) u.titleAr else u.titleEn, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                }
+                                Text(summaryMeta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(badgeLabel, style = MaterialTheme.typography.labelSmall, color = badgeColor, fontWeight = FontWeight.Bold)
+                            }
+                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("${(frac * 100).toInt()}%", fontFamily = JetBrainsMonoFamily, fontWeight = FontWeight.Bold)
+                                OutlinedButton(onClick = { onOpenUnit(u.id) }) {
+                                    Text(if (isArabic) "فتح" else "Open", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
                     }
                 }
                 OutlinedButton(onClick = onOpenAiTeacher, modifier = Modifier.fillMaxWidth()) {
                     Text(if (isArabic) "اطلب خطة تقوية من المعلم الذكي" else "Get Smart Weak-Topic Study Plan")
+                }
+            }
+        }
+
+        // 7-Day Weekly Activity Chart
+        val weekBuckets = remember(state.quizAttempts, state.labReports, state.gameScores, state.virtualLabs, state.dailyChallenges) {
+            val cal = Calendar.getInstance()
+            cal.set(Calendar.HOUR_OF_DAY, 0)
+            cal.set(Calendar.MINUTE, 0)
+            cal.set(Calendar.SECOND, 0)
+            cal.set(Calendar.MILLISECOND, 0)
+            val dayFmt = SimpleDateFormat("EEE", Locale.US)
+            val startToday = cal.timeInMillis
+            val dayMs = 86_400_000L
+            val timestamps = buildList {
+                state.quizAttempts.forEach { add(it.timestamp) }
+                state.labReports.forEach { add(it.updatedAt) }
+                state.gameScores.forEach { add(it.lastPlayedAt) }
+                state.virtualLabs.filter { it.reactionRunCount > 0 || it.isCompleted }.forEach { add(it.updatedAt) }
+                state.dailyChallenges.forEach { add(it.completedAt) }
+            }
+            (6 downTo 0).map { offset ->
+                val dayStart = startToday - offset * dayMs
+                val dayEnd = dayStart + dayMs
+                val count = timestamps.count { it in dayStart until dayEnd }
+                val label = dayFmt.format(Date(dayStart))
+                label to count
+            }
+        }
+        Card(modifier = Modifier.fillMaxWidth().testTag("dash_weekly_chart")) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Default.CalendarToday, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                    Text(
+                        text = if (isArabic) "نشاط التعلم خلال آخر 7 أيام" else "7-Day Weekly Activity Chart",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                val maxActs = (weekBuckets.maxOfOrNull { it.second } ?: 1).coerceAtLeast(1)
+                Canvas(modifier = Modifier.fillMaxWidth().height(92.dp)) {
+                    val slotW = size.width / 7f
+                    val barW = slotW * 0.46f
+                    weekBuckets.forEachIndexed { idx, (_, cnt) ->
+                        val left = idx * slotW + (slotW - barW) / 2f
+                        drawRect(Color(0xFF94A3B8).copy(alpha = 0.2f), Offset(left, 6f), Size(barW, size.height - 12f))
+                        val frac = cnt.toFloat() / maxActs
+                        val bh = ((size.height - 12f) * frac).coerceAtLeast(if (cnt > 0) 10f else 4f)
+                        val color = if (cnt > 0) Color(0xFF7C3AED) else Color(0xFF94A3B8).copy(alpha = 0.4f)
+                        drawRect(color, Offset(left, size.height - 6f - bh), Size(barW, bh))
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
+                    weekBuckets.forEach { (label, cnt) ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("$cnt", style = MaterialTheme.typography.labelSmall, fontFamily = JetBrainsMonoFamily, fontWeight = FontWeight.Bold)
+                            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Spaced-Review Queue (Weak Topics + Due Review)
+        val reviewLessons = remember(state.lessons, state.quizAttempts) {
+            val weakUnitIds = state.quizAttempts
+                .groupBy { it.unitId }
+                .filter { (_, list) ->
+                    val avg = list.map { if (it.totalQuestions == 0) 100 else (it.score * 100) / it.totalQuestions }.average()
+                    avg < 75.0
+                }
+                .keys
+            val prioritized = state.lessons.sortedWith(
+                compareByDescending<com.example.data.local.LessonEntity> { it.unitId in weakUnitIds }
+                    .thenBy { it.isCompleted }
+                    .thenBy { it.unitOrder * 10 + it.lessonOrder }
+            )
+            prioritized.take(4)
+        }
+        Card(modifier = Modifier.fillMaxWidth().testTag("dash_spaced_review")) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Default.Replay, contentDescription = null, tint = ChemAmber)
+                    Text(
+                        text = if (isArabic) "قائمة المراجعة المتباعدة المقترحة" else "Spaced-Review Queue",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                reviewLessons.forEach { lesson ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "U${lesson.unitOrder}.${lesson.lessonOrder}: ${if (isArabic) lesson.titleAr else lesson.titleEn}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (lesson.isCompleted) (if (isArabic) "مكتمل — مناسب للمراجعة الدورية" else "Completed — due for retention review")
+                                    else (if (isArabic) "يوصى بمراجعته الآن" else "Recommended next study item"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            OutlinedButton(onClick = { onOpenLesson(lesson.id) }) {
+                                Text(if (isArabic) "مراجعة" else "Review")
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -267,7 +530,7 @@ fun StudentDashboardScreen(
                                     if (n.personalNote.isNotBlank()) Text(n.personalNote, style = MaterialTheme.typography.bodySmall)
                                 }
                                 if (lesson != null) {
-                                    OutlinedButton(onClick = { onOpenUnit(lesson.unitId) }) { Text(if (isArabic) "فتح" else "Open") }
+                                    OutlinedButton(onClick = { onOpenLesson(lesson.id) }) { Text(if (isArabic) "فتح" else "Open") }
                                 }
                             }
                         }

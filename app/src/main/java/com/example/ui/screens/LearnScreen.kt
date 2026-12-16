@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.NavigateBefore
 import androidx.compose.material.icons.filled.NavigateNext
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -81,6 +82,8 @@ import com.example.ui.components.CelebrationConfettiOverlay
 import com.example.ui.components.LessonDigitalBookCover
 import com.example.ui.components.LessonTopicIllustration
 import com.example.ui.components.UnitTopicIllustration
+import com.example.ui.components.ZoomableVisualDialog
+import com.example.ui.components.lessonVisualDiagramRes
 import com.example.ui.i18n.AppStrings
 import com.example.ui.theme.ChemAmber
 import com.example.ui.theme.ChemEmerald
@@ -105,13 +108,30 @@ fun LearnScreen(
     onStopAudio: () -> Unit,
     onPlayFeedback: (Boolean) -> Unit,
     onStartUnitQuiz: (String) -> Unit,
-    onOpenCertificates: () -> Unit = {}
+    onOpenCertificates: () -> Unit = {},
+    onConsumePendingLesson: () -> Unit = {},
+    onPlayArabicIntro: () -> Unit = {}
 ) {
+    DisposableEffect(Unit) {
+        onDispose { onStopAudio() }
+    }
     val isArabic = state.settings.language.isRtl
     val isDark = state.settings.isDarkMode
     var selectedLessonId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.pendingOpenLessonId, state.lessons) {
+        val targetId = state.pendingOpenLessonId
+        if (!targetId.isNullOrBlank() && state.lessons.any { it.id == targetId }) {
+            selectedLessonId = targetId
+            onConsumePendingLesson()
+        }
+    }
     val activeLesson = state.lessons.find { it.id == selectedLessonId }
 
+    LaunchedEffect(activeLesson?.id) {
+        if (activeLesson != null) {
+            onStopAudio()
+        }
+    }
     if (activeLesson != null) {
         BackHandler { selectedLessonId = null }
         val note = state.studyNotes.find { it.lessonId == activeLesson.id }
@@ -166,6 +186,34 @@ fun LearnScreen(
     val cardBorder = MaterialTheme.colorScheme.outline.copy(alpha = if (isDark) 0.4f else 0.55f)
 
     Column(modifier = Modifier.fillMaxSize()) {
+        if (isArabic) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "مكتبة الدروس (${state.lessons.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedButton(
+                    onClick = onPlayArabicIntro,
+                    modifier = Modifier.testTag("learn_intro_audio_btn")
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.VolumeUp,
+                        contentDescription = "استمع للمقدمة",
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.size(6.dp))
+                    Text("استمع للمقدمة", maxLines = 1)
+                }
+            }
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -226,14 +274,16 @@ fun LearnScreen(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Topic-matched illustration thumbnail for EVERY lesson
-                        LessonTopicIllustration(
+                        // Unique 3D cartoon book cover per Lesson ID
+                        LessonDigitalBookCover(
                             lesson = lesson,
+                            unitTitle = "U${lesson.unitOrder}.${lesson.lessonOrder}",
                             isArabic = isArabic,
                             isDarkMode = isDark,
-                            animationsEnabled = state.settings.animationsEnabled,
-                            height = 96.dp,
-                            compact = true
+                            currentPage = 0,
+                            totalPages = 5,
+                            heightDp = 114,
+                            showPageCounter = false
                         )
 
                         Row(
@@ -430,6 +480,7 @@ private fun LessonDetailView(
     var showConfetti by remember { mutableStateOf(false) }
     var noteDraft by remember(lesson.id, studyNote.personalNote) { mutableStateOf(studyNote.personalNote) }
     var simplifiedMode by remember(lesson.id, simplifiedModeDefault) { mutableStateOf(simplifiedModeDefault) }
+    var zoomVisual by remember { mutableStateOf<Pair<Int, String>?>(null) }
     val pagerState = rememberPagerState(
         initialPage = studyNote.lastPageIndex.coerceIn(0, 4),
         pageCount = { 5 }
@@ -667,6 +718,43 @@ private fun LessonDetailView(
                                 )
                             }
                             SectionCard(title = strings.lessonSummary, body = summary, accent = MaterialTheme.colorScheme.primary, borderColor = cardBorder)
+                            // Bundled scientific concept diagram with Tap-to-Zoom
+                            val diagRes = remember(lesson.id) { lessonVisualDiagramRes(lesson.id) }
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, cardBorder, MaterialTheme.shapes.medium)
+                                    .clickable { zoomVisual = diagRes to title },
+                                shape = MaterialTheme.shapes.medium,
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = if (isArabic) "مخطط المفهوم العلمي (اضغط للتكبير)" else "Concept Diagram (Tap to Zoom)",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = "🔍",
+                                            style = MaterialTheme.typography.labelLarge
+                                        )
+                                    }
+                                    androidx.compose.foundation.Image(
+                                        painter = androidx.compose.ui.res.painterResource(id = diagRes),
+                                        contentDescription = title,
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                    )
+                                }
+                            }
                             SectionCard(title = strings.fullExplanation, body = body, accent = MaterialTheme.colorScheme.secondary, borderColor = cardBorder)
                             if (workedExample != null) {
                                 SectionCard(
@@ -1047,6 +1135,14 @@ private fun LessonDetailView(
         }
 
         CelebrationConfettiOverlay(visible = showConfetti && confettiEnabled && animationsEnabled)
+        zoomVisual?.let { (resId, label) ->
+            ZoomableVisualDialog(
+                resId = resId,
+                title = label,
+                isArabic = isArabic,
+                onDismiss = { zoomVisual = null }
+            )
+        }
     }
 }
 

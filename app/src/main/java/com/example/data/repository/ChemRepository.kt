@@ -51,6 +51,20 @@ class ChemRepository(private val db: ChemDatabase) {
         db.unitDao().insertAll(ChemSeedData.initialUnits)
         db.lessonDao().insertMissing(ChemSeedData.initialLessons)
         db.quizQuestionDao().insertMissing(ChemSeedData.initialQuizQuestions)
+        if (db.quizQuestionDao().countUnmappedSeeded() > 0) {
+            ChemSeedData.initialQuizQuestions.forEach { q ->
+                if (q.lessonId.isNotBlank()) {
+                    db.quizQuestionDao().syncSeededMetadata(
+                        id = q.id,
+                        unitId = q.unitId,
+                        lessonId = q.lessonId,
+                        difficultyLevel = q.difficultyLevel,
+                        dokLevel = q.dokLevel,
+                        visualAssetId = q.visualAssetId
+                    )
+                }
+            }
+        }
 
         if (db.lessonPlanDao().countPlans() == 0) {
             ChemSeedData.initialLessonPlans.forEach { db.lessonPlanDao().upsertPlan(it) }
@@ -74,6 +88,25 @@ class ChemRepository(private val db: ChemDatabase) {
         }
         if (db.teacherAssignmentDao().countAssignments() == 0) {
             ChemSeedData.initialAssignments.forEach { db.teacherAssignmentDao().upsert(it) }
+        }
+        migrateLegacyTeacherNames()
+    }
+
+    private fun migrateLegacyTeacherNames() {
+        runCatching {
+            val sqlDb = db.openHelper.writableDatabase
+            sqlDb.execSQL(
+                "UPDATE teacher_classes SET teacherNotes = 'Prepared by: Mrs. Israa Abu Saada' WHERE teacherNotes LIKE '%Faraj%' OR teacherNotes LIKE '%فرج%'"
+            )
+            sqlDb.execSQL(
+                "UPDATE teacher_assignments SET teacherFeedback = 'Excellent neutron calculations! Keep going — Mrs. Israa Abu Saada' WHERE teacherFeedback LIKE '%Faraj%' OR teacherFeedback LIKE '%فرج%'"
+            )
+            sqlDb.execSQL(
+                "UPDATE local_chat_messages SET senderName = 'Mrs. Israa Abu Saada' WHERE senderName LIKE '%Faraj%' OR senderName LIKE '%فرج%'"
+            )
+            sqlDb.execSQL(
+                "UPDATE saved_certificates SET teacherName = 'Mrs. Israa Abu Saada' WHERE teacherName LIKE '%Faraj%' OR teacherName LIKE '%فرج%'"
+            )
         }
     }
 

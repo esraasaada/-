@@ -1,5 +1,12 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,16 +28,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.NoteAdd
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -41,12 +49,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -63,10 +73,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.audio.LabSfxType
 import com.example.data.local.LabReportEntity
 import com.example.data.local.VirtualLabProgressEntity
 import com.example.domain.lab.LabCategory
@@ -79,6 +91,7 @@ import com.example.ui.components.DragAndDropLabBench
 import com.example.ui.components.ExperimentVisualHeader
 import com.example.ui.components.LabDraggableTool
 import com.example.ui.components.VirtualLabInquiryPanel
+import com.example.ui.theme.ChemAcidRed
 import com.example.ui.theme.ChemAmber
 import com.example.ui.theme.ChemEmerald
 import com.example.ui.theme.JetBrainsMonoFamily
@@ -91,10 +104,49 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
+private fun serializeLabTrials(trials: List<LabTrialEntry>): String {
+    return trials.joinToString("\n") { t ->
+        listOf(
+            t.trialNumber.toString(),
+            t.param1Text.replace("|", "/"),
+            t.param2Text.replace("|", "/"),
+            t.primaryText.replace("|", "/"),
+            t.secondaryText.replace("|", "/"),
+            t.phText,
+            t.tempText,
+            String.format(Locale.US, "%.3f", t.numericX),
+            String.format(Locale.US, "%.3f", t.numericY)
+        ).joinToString("|")
+    }
+}
+
+private fun deserializeLabTrials(raw: String?): List<LabTrialEntry> {
+    if (raw.isNullOrBlank()) return emptyList()
+    return raw.lines().mapNotNull { line ->
+        val parts = line.split("|")
+        if (parts.size < 9) return@mapNotNull null
+        val num = parts[0].toIntOrNull() ?: return@mapNotNull null
+        val nx = parts[7].toFloatOrNull() ?: 0f
+        val ny = parts[8].toFloatOrNull() ?: 0f
+        LabTrialEntry(
+            trialNumber = num,
+            param1Text = parts[1],
+            param2Text = parts[2],
+            primaryText = parts[3],
+            secondaryText = parts[4],
+            phText = parts[5],
+            tempText = parts[6],
+            numericX = nx,
+            numericY = ny
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VirtualLab20Workbench(
     selectedExperiment: VirtualExperimentSpec,
+    savedProgress: VirtualLabProgressEntity? = null,
     isArabic: Boolean,
     isDark: Boolean,
     studentName: String,
@@ -102,23 +154,94 @@ fun VirtualLab20Workbench(
     onSpeakText: (String) -> Unit,
     onUpdateLabProgress: (String, (VirtualLabProgressEntity) -> VirtualLabProgressEntity) -> Unit,
     onCreateLabReport: (LabReportEntity) -> Unit,
-    onPlayFeedback: (Boolean) -> Unit
+    onPlayFeedback: (Boolean) -> Unit,
+    onPlayLabSfx: (LabSfxType) -> Unit = {}
 ) {
+    val gasExperiments = remember {
+        setOf(
+            "vinegar_baking_soda",
+            "catalase_h2o2_foam",
+            "single_replacement_series",
+            "acid_metal_rate",
+            "limiting_reactant_balloon",
+            "conservation_balance_lab",
+            "electrolysis_water"
+        )
+    }
     var selectedCategory by remember { mutableStateOf<LabCategory?>(null) }
     var playMode by remember { mutableStateOf(LabPlayMode.GUIDED) }
     val selectedTools = remember(selectedExperiment.id) { mutableStateListOf<String>() }
     var param1 by remember(selectedExperiment.id) { mutableFloatStateOf(selectedExperiment.param1Default) }
     var param2Index by remember(selectedExperiment.id) { mutableIntStateOf(0) }
-    var acidMolarity by remember(selectedExperiment.id) { mutableStateOf(0.50) }
+    var acidMolarity by remember(selectedExperiment.id) { mutableDoubleStateOf(0.50) }
+    var analyteVolumeMl by remember(selectedExperiment.id) { mutableDoubleStateOf(25.0) }
+    var isUnknownChallenge by remember(selectedExperiment.id) { mutableStateOf(false) }
+    var unknownChallengeSeed by remember(selectedExperiment.id) { mutableIntStateOf(0) }
+    var unknownGuessInput by remember(selectedExperiment.id) { mutableStateOf("") }
+    var unknownCheckFeedback by remember(selectedExperiment.id) { mutableStateOf<Pair<Boolean, String>?>(null) }
     var dropStepMl by remember(selectedExperiment.id) { mutableFloatStateOf(0.5f) }
-    var predictionText by remember(selectedExperiment.id) { mutableStateOf("") }
-    var conclusionText by remember(selectedExperiment.id) { mutableStateOf("") }
-    val trials = remember(selectedExperiment.id) { mutableStateListOf<LabTrialEntry>() }
+    var predictionText by remember(selectedExperiment.id) {
+        mutableStateOf(savedProgress?.studentPrediction.orEmpty())
+    }
+    var conclusionText by remember(selectedExperiment.id) {
+        mutableStateOf(savedProgress?.studentConclusion.orEmpty())
+    }
+    var safetyChecked by remember(selectedExperiment.id) {
+        mutableStateOf(savedProgress?.safetyAcknowledged ?: false)
+    }
+    var previousAttemptSummary by remember(selectedExperiment.id) { mutableStateOf<String?>(null) }
+    val trials = remember(selectedExperiment.id) {
+        mutableStateListOf<LabTrialEntry>().apply {
+            addAll(deserializeLabTrials(savedProgress?.recordedMeasurements))
+        }
+    }
     var isRunning by remember(selectedExperiment.id) { mutableStateOf(false) }
     var simProgress by remember(selectedExperiment.id) { mutableFloatStateOf(0f) }
+    var dropletPulse by remember(selectedExperiment.id) { mutableIntStateOf(0) }
+
+    val isTitration = selectedExperiment.id == "titration_burette"
+    val unknownOptions = remember { listOf(0.20, 0.30, 0.40, 0.60, 0.70) }
+    val effectiveAcidMolarity = if (isTitration && isUnknownChallenge) {
+        unknownOptions[unknownChallengeSeed % unknownOptions.size]
+    } else {
+        acidMolarity
+    }
+    val eqVol = ((analyteVolumeMl * effectiveAcidMolarity) / 0.50).toFloat()
+    val isOvershot = isTitration && param1 > eqVol + 0.65f
+    val canRecordTrial = safetyChecked && (if (isTitration) param1 > 0.05f else simProgress >= 0.25f)
+
+    fun persistInquiryState(
+        pred: String = predictionText,
+        conc: String = conclusionText,
+        safe: Boolean = safetyChecked,
+        trialList: List<LabTrialEntry> = trials,
+        latestReadout: com.example.domain.lab.LabSimulationReadout? = null,
+        incrementRun: Boolean = false
+    ) {
+        val serialized = serializeLabTrials(trialList)
+        val completedNow = safe && trialList.isNotEmpty() && conc.isNotBlank() && (!isTitration || !isOvershot)
+        onUpdateLabProgress(selectedExperiment.id) { cur ->
+            cur.copy(
+                studentPrediction = pred,
+                studentConclusion = conc,
+                safetyAcknowledged = safe,
+                recordedMeasurements = serialized,
+                reactionRunCount = if (incrementRun) cur.reactionRunCount + 1 else cur.reactionRunCount,
+                lastMeasuredPh = latestReadout?.let { String.format(Locale.US, "%.2f", it.phValue) } ?: cur.lastMeasuredPh,
+                lastMeasuredTemp = latestReadout?.let { "${String.format(Locale.US, "%.1f", it.tempCelsius)} °C" } ?: cur.lastMeasuredTemp,
+                lastMeasuredPrimary = latestReadout?.primaryMetricValue ?: cur.lastMeasuredPrimary,
+                isCompleted = cur.isCompleted || completedNow
+            )
+        }
+    }
 
     fun recordCurrentTrial(volOrParam: Float = param1, prog: Float = simProgress) {
-        val currentReadout = VirtualLabCatalog20.evaluateReadout(selectedExperiment, volOrParam, param2Index, prog, acidMolarity)
+        if (!safetyChecked) return
+        if (!isTitration && prog < 0.25f) return
+        if (isTitration && volOrParam <= 0.05f) return
+        val currentReadout = VirtualLabCatalog20.evaluateReadout(
+            selectedExperiment, volOrParam, param2Index, prog, effectiveAcidMolarity, analyteVolumeMl
+        )
         val p2Label = (if (isArabic) selectedExperiment.param2OptionsAr else selectedExperiment.param2OptionsEn)
             .getOrElse(param2Index) { "-" }
         trials.add(
@@ -131,9 +254,10 @@ fun VirtualLab20Workbench(
                 phText = String.format(Locale.US, "%.2f", currentReadout.phValue),
                 tempText = "${String.format(Locale.US, "%.1f", currentReadout.tempCelsius)}°C",
                 numericX = volOrParam,
-                numericY = if (selectedExperiment.id == "titration_burette") currentReadout.phValue.toFloat() else currentReadout.tempCelsius.toFloat()
+                numericY = VirtualLabExtended8.extractNumericY(selectedExperiment, currentReadout)
             )
         )
+        persistInquiryState(latestReadout = currentReadout)
     }
 
     LaunchedEffect(isRunning) {
@@ -143,19 +267,27 @@ fun VirtualLab20Workbench(
                 simProgress = (simProgress + 0.04f).coerceAtMost(1f)
             }
             isRunning = false
-            val readout = VirtualLabCatalog20.evaluateReadout(selectedExperiment, param1, param2Index, simProgress, acidMolarity)
-            recordCurrentTrial(param1, simProgress)
+            val readout = VirtualLabCatalog20.evaluateReadout(
+                selectedExperiment, param1, param2Index, simProgress, effectiveAcidMolarity, analyteVolumeMl
+            )
+            if (safetyChecked) {
+                recordCurrentTrial(param1, simProgress)
+            } else {
+                persistInquiryState(latestReadout = readout, incrementRun = true)
+            }
             onUpdateLabProgress(selectedExperiment.id) { cur ->
                 cur.copy(
                     reactionRunCount = cur.reactionRunCount + 1,
-                    isCompleted = true,
-                    safetyAcknowledged = true,
                     lastMeasuredPh = String.format(Locale.US, "%.2f", readout.phValue),
-                    lastMeasuredTemp = "${String.format(Locale.US, "%.1f", readout.tempCelsius)} °C"
+                    lastMeasuredTemp = "${String.format(Locale.US, "%.1f", readout.tempCelsius)} °C",
+                    lastMeasuredPrimary = readout.primaryMetricValue
                 )
             }
-            if (playMode == LabPlayMode.CHALLENGE && readout.challengePassed) {
-                onPlayFeedback(true)
+            if (selectedExperiment.id in gasExperiments || readout.bubbleIntensity > 0.25f) {
+                onPlayLabSfx(LabSfxType.GAS_FIZZ)
+            }
+            if (playMode == LabPlayMode.CHALLENGE && readout.challengePassed && !isOvershot) {
+                onPlayLabSfx(LabSfxType.SUCCESS_CHIME)
             }
         }
     }
@@ -164,7 +296,9 @@ fun VirtualLab20Workbench(
         if (selectedCategory == null) VirtualLabCatalog20.experiments
         else VirtualLabCatalog20.experiments.filter { it.category == selectedCategory }
     }
-    val readout = VirtualLabCatalog20.evaluateReadout(selectedExperiment, param1, param2Index, simProgress, acidMolarity)
+    val readout = VirtualLabCatalog20.evaluateReadout(
+        selectedExperiment, param1, param2Index, simProgress, effectiveAcidMolarity, analyteVolumeMl
+    )
     val toolsList = if (isArabic) selectedExperiment.toolsRequiredAr else selectedExperiment.toolsRequiredEn
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -402,61 +536,68 @@ fun VirtualLab20Workbench(
                     isArabic = isArabic,
                     lastDropFeedback = lastDropMsg,
                     onToolDropped = { tool ->
-                        onPlayFeedback(true)
                         when (tool.id) {
                             "safety" -> {
+                                onPlayLabSfx(LabSfxType.SUCCESS_CHIME)
                                 val goggleLabel = toolsList.firstOrNull() ?: if (isArabic) "نظارات السلامة" else "Safety Goggles"
                                 if (goggleLabel !in selectedTools) selectedTools.add(goggleLabel)
-                                onUpdateLabProgress(selectedExperiment.id) { it.copy(safetyAcknowledged = true) }
-                                lastDropMsg = if (isArabic) "تم ارتداء $goggleLabel ✓" else "Equipped $goggleLabel ✓"
+                                safetyChecked = true
+                                persistInquiryState(safe = true)
+                                lastDropMsg = if (isArabic) "تم ارتداء $goggleLabel وتأكيد السلامة ✓" else "Equipped $goggleLabel & confirmed safety ✓"
                             }
                             "drop" -> {
+                                safetyChecked = true
                                 param1 = (param1 + dropStepMl).coerceAtMost(40f)
                                 simProgress = 1f
+                                dropletPulse++
+                                val rNow = VirtualLabCatalog20.evaluateReadout(
+                                    selectedExperiment, param1, param2Index, 1f, effectiveAcidMolarity, analyteVolumeMl
+                                )
+                                val overNow = isTitration && param1 > eqVol + 1.0f
+                                onPlayLabSfx(if (overNow) LabSfxType.WARNING_BEEP else LabSfxType.DROP_PLOP)
+                                if (!overNow && rNow.challengePassed) onPlayLabSfx(LabSfxType.SUCCESS_CHIME)
                                 recordCurrentTrial(param1, 1f)
-                                val rNow = VirtualLabCatalog20.evaluateReadout(selectedExperiment, param1, param2Index, 1f, acidMolarity)
-                                onUpdateLabProgress(selectedExperiment.id) { cur ->
-                                    cur.copy(
-                                        reactionRunCount = cur.reactionRunCount + 1,
-                                        isCompleted = cur.isCompleted || rNow.challengePassed,
-                                        safetyAcknowledged = true,
-                                        lastMeasuredPh = String.format(Locale.US, "%.2f", rNow.phValue),
-                                        lastMeasuredTemp = "${String.format(Locale.US, "%.1f", rNow.tempCelsius)} °C"
-                                    )
-                                }
+                                persistInquiryState(safe = true, latestReadout = rNow, incrementRun = true)
                                 lastDropMsg = if (isArabic) "أضيفت قطرة NaOH (+${dropStepMl} مل)" else "Dropped +${dropStepMl} mL NaOH into flask"
                             }
                             "stream" -> {
+                                safetyChecked = true
                                 param1 = (param1 + 2.5f).coerceAtMost(40f)
                                 simProgress = 1f
+                                dropletPulse++
+                                val rNow = VirtualLabCatalog20.evaluateReadout(
+                                    selectedExperiment, param1, param2Index, 1f, effectiveAcidMolarity, analyteVolumeMl
+                                )
+                                val overNow = isTitration && param1 > eqVol + 1.0f
+                                onPlayLabSfx(if (overNow) LabSfxType.WARNING_BEEP else LabSfxType.DROP_PLOP)
+                                if (!overNow && rNow.challengePassed) onPlayLabSfx(LabSfxType.SUCCESS_CHIME)
                                 recordCurrentTrial(param1, 1f)
-                                val rNow = VirtualLabCatalog20.evaluateReadout(selectedExperiment, param1, param2Index, 1f, acidMolarity)
-                                onUpdateLabProgress(selectedExperiment.id) { cur ->
-                                    cur.copy(
-                                        reactionRunCount = cur.reactionRunCount + 1,
-                                        isCompleted = cur.isCompleted || rNow.challengePassed,
-                                        safetyAcknowledged = true,
-                                        lastMeasuredPh = String.format(Locale.US, "%.2f", rNow.phValue),
-                                        lastMeasuredTemp = "${String.format(Locale.US, "%.1f", rNow.tempCelsius)} °C"
-                                    )
-                                }
+                                persistInquiryState(safe = true, latestReadout = rNow, incrementRun = true)
                                 lastDropMsg = if (isArabic) "أضيف +2.5 مل NaOH للسحاحة" else "Added +2.5 mL NaOH stream"
                             }
                             "dose" -> {
+                                onPlayLabSfx(LabSfxType.DROP_PLOP)
                                 val nextVal = param1 + stepSize
                                 param1 = if (nextVal > selectedExperiment.param1Range.endInclusive) selectedExperiment.param1Range.start else nextVal
                                 lastDropMsg = "${if (isArabic) "تم ضبط المتغير:" else "Applied"} ${String.format(Locale.US, "%.1f", param1)} ${selectedExperiment.param1Unit}"
                             }
                             "switch_mode", "switch_sample" -> {
+                                onPlayFeedback(true)
                                 val count = selectedExperiment.param2OptionsEn.size.coerceAtLeast(1)
                                 param2Index = (param2Index + 1) % count
                                 val chosen = if (isArabic) selectedExperiment.param2OptionsAr[param2Index] else selectedExperiment.param2OptionsEn[param2Index]
                                 lastDropMsg = if (isArabic) "تم التبديل إلى: $chosen" else "Switched to: $chosen"
                             }
                             "run_sim" -> {
-                                if (simProgress >= 1f) simProgress = 0f
-                                isRunning = true
-                                lastDropMsg = if (isArabic) "بدأت المحاكاة الحية..." else "Running live reaction..."
+                                if (!safetyChecked) {
+                                    onPlayLabSfx(LabSfxType.WARNING_BEEP)
+                                    lastDropMsg = if (isArabic) "أكد السلامة أو اسحب نظارات السلامة أولاً!" else "Equip Safety Goggles or confirm safety first!"
+                                } else {
+                                    onPlayLabSfx(if (selectedExperiment.id in gasExperiments) LabSfxType.GAS_FIZZ else LabSfxType.DROP_PLOP)
+                                    if (simProgress >= 1f) simProgress = 0f
+                                    isRunning = true
+                                    lastDropMsg = if (isArabic) "بدأت المحاكاة الحية..." else "Running live reaction..."
+                                }
                             }
                         }
                     }
@@ -472,10 +613,13 @@ fun VirtualLab20Workbench(
                                 ph = readout.phValue,
                                 liquidColor = Color(readout.liquidColorHex),
                                 isDark = isDark,
-                                acidMolarity = acidMolarity,
+                                acidMolarity = effectiveAcidMolarity,
+                                analyteVolumeMl = analyteVolumeMl,
+                                hideEquivalenceLine = isUnknownChallenge,
+                                dropletPulse = dropletPulse,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(250.dp)
+                                    .height(255.dp)
                             )
                         } else {
                             GenericExperimentCanvas(
@@ -495,15 +639,17 @@ fun VirtualLab20Workbench(
                 }
 
                 if (selectedExperiment.id == "titration_burette") {
-                    val eqVol = (25.0 * acidMolarity) / 0.50
                     Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                text = if (isArabic) {
+                                text = if (isUnknownChallenge) {
+                                    if (isArabic) "وضع التحدي: تركيز HCl مجهول! أضف NaOH (0.50 M) لتحديد نقطة التكافؤ ثم احسب Mₐ."
+                                    else "Unknown Concentration Mode: Find equivalence volume with 0.50 M NaOH and compute unknown Mₐ!"
+                                } else if (isArabic) {
                                     "نقطة التكافؤ (pH = 7.00 عند ${String.format(Locale.US, "%.1f", eqVol)} مل)  ≠  نقطة النهاية (تغير لون الكاشف)"
                                 } else {
                                     "Equivalence Point (pH = 7.00 at ${String.format(Locale.US, "%.1f", eqVol)} mL)  vs  Endpoint (Indicator Color Shift)"
@@ -512,23 +658,110 @@ fun VirtualLab20Workbench(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
+
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FilterChip(
+                                    selected = !isUnknownChallenge,
+                                    onClick = {
+                                        isUnknownChallenge = false
+                                        unknownCheckFeedback = null
+                                        param1 = 0f
+                                        simProgress = 0f
+                                    },
+                                    label = { Text(if (isArabic) "معايرة قياسية" else "Standard HCl", style = MaterialTheme.typography.labelSmall) }
+                                )
+                                FilterChip(
+                                    selected = isUnknownChallenge,
+                                    onClick = {
+                                        isUnknownChallenge = true
+                                        unknownChallengeSeed = (unknownChallengeSeed + 1) % unknownOptions.size
+                                        unknownCheckFeedback = null
+                                        unknownGuessInput = ""
+                                        param1 = 0f
+                                        simProgress = 0f
+                                    },
+                                    label = { Text(if (isArabic) "تركيز مجهول (تحدي)" else "Unknown HCl Mode", style = MaterialTheme.typography.labelSmall) }
+                                )
+                            }
+
                             Text(
-                                text = if (isArabic) "تركيز حمض HCl في الدورق (25.0 مل):" else "Analyte HCl Concentration (25.0 mL in Flask):",
+                                text = if (isArabic) "حجم الحمض Vₐ في الدورق (مل):" else "Analyte Volume Vₐ in Flask (mL):",
                                 style = MaterialTheme.typography.labelSmall
                             )
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf(0.25, 0.50, 0.75).forEach { m ->
+                                listOf(10.0, 20.0, 25.0, 30.0).forEach { vaOpt ->
                                     FilterChip(
-                                        selected = abs(acidMolarity - m) < 0.01,
+                                        selected = abs(analyteVolumeMl - vaOpt) < 0.1,
                                         onClick = {
-                                            acidMolarity = m
+                                            analyteVolumeMl = vaOpt
                                             param1 = 0f
                                             simProgress = 0f
                                         },
-                                        label = { Text("${String.format(Locale.US, "%.2f", m)} M HCl", style = MaterialTheme.typography.labelSmall) }
+                                        label = { Text("${vaOpt.toInt()} mL", style = MaterialTheme.typography.labelSmall) }
                                     )
                                 }
                             }
+
+                            if (!isUnknownChallenge) {
+                                Text(
+                                    text = if (isArabic) "تركيز حمض HCl في الدورق:" else "Analyte HCl Concentration in Flask:",
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf(0.25, 0.50, 0.75).forEach { m ->
+                                        FilterChip(
+                                            selected = abs(acidMolarity - m) < 0.01,
+                                            onClick = {
+                                                acidMolarity = m
+                                                param1 = 0f
+                                                simProgress = 0f
+                                            },
+                                            label = { Text("${String.format(Locale.US, "%.2f", m)} M HCl", style = MaterialTheme.typography.labelSmall) }
+                                        )
+                                    }
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedTextField(
+                                        value = unknownGuessInput,
+                                        onValueChange = { unknownGuessInput = it },
+                                        label = { Text(if (isArabic) "احسب Mₐ (مولارية HCl)" else "Your Mₐ (mol/L)") },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f).testTag("titration_unknown_input")
+                                    )
+                                    Button(
+                                        onClick = {
+                                            val parsed = unknownGuessInput.trim().toDoubleOrNull()
+                                            if (parsed == null) {
+                                                onPlayLabSfx(LabSfxType.WARNING_BEEP)
+                                                unknownCheckFeedback = false to (if (isArabic) "أدخل رقماً مثل 0.40" else "Enter a valid number e.g. 0.40")
+                                            } else if (abs(parsed - effectiveAcidMolarity) <= 0.03) {
+                                                onPlayLabSfx(LabSfxType.SUCCESS_CHIME)
+                                                unknownCheckFeedback = true to (if (isArabic) "ممتاز! التركيز الدقيق = ${String.format(Locale.US, "%.2f", effectiveAcidMolarity)} M ✓" else "Correct! Exact HCl = ${String.format(Locale.US, "%.2f", effectiveAcidMolarity)} M ✓")
+                                            } else {
+                                                onPlayLabSfx(LabSfxType.WARNING_BEEP)
+                                                unknownCheckFeedback = false to (if (isArabic) "استخدم القانون: Mₐ = (0.50 × V_eq) ÷ ${analyteVolumeMl.toInt()}" else "Try again using Mₐ = (0.50 × V_eq) ÷ ${analyteVolumeMl.toInt()}")
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("titration_check_unknown_btn")
+                                    ) {
+                                        Text(if (isArabic) "تحقق" else "Check")
+                                    }
+                                }
+                                unknownCheckFeedback?.let { (ok, msg) ->
+                                    Text(
+                                        text = msg,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (ok) ChemEmerald else ChemAcidRed
+                                    )
+                                }
+                            }
+
                             Text(
                                 text = if (isArabic) "حجم القطرة الواحدة من السحاحة:" else "Burette Drop Precision:",
                                 style = MaterialTheme.typography.labelSmall
@@ -545,22 +778,44 @@ fun VirtualLab20Workbench(
                         }
                     }
 
+                    if (isOvershot) {
+                        Surface(
+                            color = ChemAcidRed.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth().border(1.dp, ChemAcidRed.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Default.Warning, contentDescription = null, tint = ChemAcidRed)
+                                Text(
+                                    text = if (isArabic) "تجاوزت نقطة التكافؤ! يجب تصفير السحاحة والمحاولة بقطرات أبطأ لاجتياز المعايرة."
+                                    else "Overshoot detected! Reset the burette and drip +0.1 mL near equivalence to complete accurately.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ChemAcidRed,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = {
+                                safetyChecked = true
                                 param1 = (param1 + dropStepMl).coerceAtMost(40f)
                                 simProgress = 1f
+                                dropletPulse++
+                                val rNow = VirtualLabCatalog20.evaluateReadout(
+                                    selectedExperiment, param1, param2Index, 1f, effectiveAcidMolarity, analyteVolumeMl
+                                )
+                                val overNow = param1 > eqVol + 1.0f
+                                onPlayLabSfx(if (overNow) LabSfxType.WARNING_BEEP else LabSfxType.DROP_PLOP)
                                 recordCurrentTrial(param1, 1f)
-                                val rNow = VirtualLabCatalog20.evaluateReadout(selectedExperiment, param1, param2Index, 1f, acidMolarity)
-                                onUpdateLabProgress(selectedExperiment.id) { cur ->
-                                    cur.copy(
-                                        reactionRunCount = cur.reactionRunCount + 1,
-                                        isCompleted = cur.isCompleted || rNow.challengePassed,
-                                        safetyAcknowledged = true,
-                                        lastMeasuredPh = String.format(Locale.US, "%.2f", rNow.phValue),
-                                        lastMeasuredTemp = "${String.format(Locale.US, "%.1f", rNow.tempCelsius)} °C"
-                                    )
-                                }
+                                persistInquiryState(safe = true, latestReadout = rNow, incrementRun = true)
+                                if (!overNow && rNow.challengePassed) onPlayLabSfx(LabSfxType.SUCCESS_CHIME)
                             },
                             modifier = Modifier.weight(1f).testTag("titration_drop_btn")
                         ) {
@@ -570,19 +825,18 @@ fun VirtualLab20Workbench(
                         }
                         OutlinedButton(
                             onClick = {
+                                safetyChecked = true
                                 param1 = (param1 + 2.5f).coerceAtMost(40f)
                                 simProgress = 1f
+                                dropletPulse++
+                                val rNow = VirtualLabCatalog20.evaluateReadout(
+                                    selectedExperiment, param1, param2Index, 1f, effectiveAcidMolarity, analyteVolumeMl
+                                )
+                                val overNow = param1 > eqVol + 1.0f
+                                onPlayLabSfx(if (overNow) LabSfxType.WARNING_BEEP else LabSfxType.DROP_PLOP)
                                 recordCurrentTrial(param1, 1f)
-                                val rNow = VirtualLabCatalog20.evaluateReadout(selectedExperiment, param1, param2Index, 1f, acidMolarity)
-                                onUpdateLabProgress(selectedExperiment.id) { cur ->
-                                    cur.copy(
-                                        reactionRunCount = cur.reactionRunCount + 1,
-                                        isCompleted = cur.isCompleted || rNow.challengePassed,
-                                        safetyAcknowledged = true,
-                                        lastMeasuredPh = String.format(Locale.US, "%.2f", rNow.phValue),
-                                        lastMeasuredTemp = "${String.format(Locale.US, "%.1f", rNow.tempCelsius)} °C"
-                                    )
-                                }
+                                persistInquiryState(safe = true, latestReadout = rNow, incrementRun = true)
+                                if (!overNow && rNow.challengePassed) onPlayLabSfx(LabSfxType.SUCCESS_CHIME)
                             },
                             modifier = Modifier.weight(1f).testTag("titration_stream_btn")
                         ) {
@@ -590,6 +844,11 @@ fun VirtualLab20Workbench(
                         }
                         OutlinedButton(
                             onClick = {
+                                previousAttemptSummary = if (isArabic) {
+                                    "المحاولة السابقة: ${trials.size} قياسات • NaOH=${String.format(Locale.US, "%.1f", param1)} مل • pH=${String.format(Locale.US, "%.2f", readout.phValue)}"
+                                } else {
+                                    "Previous Run Saved: ${trials.size} trials • NaOH=${String.format(Locale.US, "%.1f", param1)} mL • pH=${String.format(Locale.US, "%.2f", readout.phValue)}"
+                                }
                                 param1 = 0f
                                 simProgress = 0f
                             },
@@ -632,7 +891,10 @@ fun VirtualLab20Workbench(
                     value = param1,
                     onValueChange = {
                         param1 = it
-                        if (selectedExperiment.id == "titration_burette") simProgress = 1f
+                        if (selectedExperiment.id == "titration_burette") {
+                            simProgress = 1f
+                            dropletPulse++
+                        }
                     },
                     valueRange = selectedExperiment.param1Range
                 )
@@ -653,12 +915,39 @@ fun VirtualLab20Workbench(
                 }
 
                 if (selectedExperiment.id != "titration_burette") {
+                    if (!safetyChecked) {
+                        Surface(
+                            color = ChemAmber.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = if (isArabic) "أكّد قواعد السلامة أولاً لتشغيل التجربة:" else "Confirm safety rules to run simulation:",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedButton(onClick = {
+                                    safetyChecked = true
+                                    persistInquiryState(safe = true)
+                                }) {
+                                    Text(if (isArabic) "تأكيد السلامة" else "Confirm Safety")
+                                }
+                            }
+                        }
+                    }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = {
+                                onPlayLabSfx(if (selectedExperiment.id in gasExperiments) LabSfxType.GAS_FIZZ else LabSfxType.DROP_PLOP)
                                 if (simProgress >= 1f) simProgress = 0f
                                 isRunning = true
                             },
+                            enabled = safetyChecked,
                             modifier = Modifier.weight(1f).testTag("run_exp_20_btn")
                         ) {
                             Text(if (isArabic) "تشغيل التجربة" else "Run Simulation")
@@ -666,8 +955,14 @@ fun VirtualLab20Workbench(
                         OutlinedButton(
                             onClick = {
                                 isRunning = false
+                                previousAttemptSummary = if (isArabic) {
+                                    "المحاولة السابقة: ${trials.size} قياسات • ${readout.primaryMetricValue} • pH=${String.format(Locale.US, "%.2f", readout.phValue)}"
+                                } else {
+                                    "Previous Run Saved: ${trials.size} trials • ${readout.primaryMetricValue} • pH=${String.format(Locale.US, "%.2f", readout.phValue)}"
+                                }
                                 simProgress = 0f
-                            }
+                            },
+                            modifier = Modifier.testTag("reset_exp_20_btn")
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = "Reset")
                         }
@@ -686,15 +981,24 @@ fun VirtualLab20Workbench(
                     )
                 }
 
+                val canExportReport = trials.isNotEmpty() && conclusionText.isNotBlank() && (!isTitration || !isOvershot)
+                if (!canExportReport) {
+                    Text(
+                        text = if (isArabic) {
+                            "لإنشاء التقرير: أكّد السلامة، سجّل قراءة واحدة على الأقل بعد التشغيل، واكتب استنتاجك العلمي."
+                        } else {
+                            "To unlock report export: confirm safety, log at least 1 trial after running, and write your conclusion."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ChemAmber
+                    )
+                }
+
                 Button(
                     onClick = {
                         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                        val trialLog = if (trials.isEmpty()) {
-                            "${readout.primaryMetricLabelEn}: ${readout.primaryMetricValue} | ${readout.secondaryMetricLabelEn}: ${readout.secondaryMetricValue}"
-                        } else {
-                            trials.joinToString("\n") { t ->
-                                "#${t.trialNumber} (${t.param1Text}, ${t.param2Text}) -> ${t.primaryText} | pH ${t.phText} | ${t.tempText}"
-                            }
+                        val trialLog = trials.joinToString("\n") { t ->
+                            "#${t.trialNumber} (${t.param1Text}, ${t.param2Text}) -> ${t.primaryText} | pH ${t.phText} | ${t.tempText}"
                         }
                         val draft = LabReportEntity(
                             title = if (isArabic) selectedExperiment.titleAr else selectedExperiment.titleEn,
@@ -707,14 +1011,16 @@ fun VirtualLab20Workbench(
                             materials = selectedExperiment.toolsRequiredEn.joinToString(", "),
                             safety = selectedExperiment.safetyEn,
                             procedure = "${selectedExperiment.param1LabelEn}: ${String.format(Locale.US, "%.1f", param1)} ${selectedExperiment.param1Unit}",
-                            hypothesis = predictionText.ifBlank { selectedExperiment.inquiryHintEn },
+                            hypothesis = predictionText.ifBlank { if (isArabic) "لم يكتب الطالب فرضية بعد." else "No student hypothesis entered yet." },
                             observations = if (isArabic) readout.observationAr else readout.observationEn,
                             results = trialLog,
-                            conclusion = conclusionText.ifBlank { "Experimental findings support stoichiometric and kinetic principles of ${selectedExperiment.equation}." },
+                            conclusion = conclusionText,
                             analysisQuestions = selectedExperiment.challengeGoalEn
                         )
+                        persistInquiryState(latestReadout = readout)
                         onCreateLabReport(draft)
                     },
+                    enabled = canExportReport,
                     colors = ButtonDefaults.buttonColors(containerColor = ChemEmerald),
                     modifier = Modifier.fillMaxWidth().testTag("lab20_to_report_btn")
                 ) {
@@ -730,20 +1036,37 @@ fun VirtualLab20Workbench(
             isArabic = isArabic,
             isDark = isDark,
             predictionText = predictionText,
-            onPredictionChange = { predictionText = it },
+            onPredictionChange = {
+                predictionText = it
+                persistInquiryState(pred = it)
+            },
             conclusionText = conclusionText,
-            onConclusionChange = { conclusionText = it },
+            onConclusionChange = {
+                conclusionText = it
+                persistInquiryState(conc = it)
+            },
             trials = trials,
-            onRecordTrial = { recordCurrentTrial(param1, simProgress.coerceAtLeast(1f)) },
-            onClearTrials = { trials.clear() },
+            onRecordTrial = { recordCurrentTrial(param1, simProgress) },
+            onClearTrials = {
+                trials.clear()
+                persistInquiryState(trialList = emptyList())
+            },
             chartSeries = VirtualLabExtended8.computeChartSeries(
                 spec = selectedExperiment,
                 param1 = param1,
                 param2Index = param2Index,
-                acidMolarity = acidMolarity,
-                trials = trials
+                acidMolarity = effectiveAcidMolarity,
+                trials = trials,
+                analyteVolumeMl = analyteVolumeMl
             ),
-            onAnswerFeedback = onPlayFeedback
+            onAnswerFeedback = onPlayFeedback,
+            canRecordTrial = canRecordTrial,
+            safetyChecked = safetyChecked,
+            onSafetyCheckedChange = { checked ->
+                safetyChecked = checked
+                persistInquiryState(safe = checked)
+            },
+            previousAttemptSummary = previousAttemptSummary
         )
     }
 }
@@ -755,83 +1078,173 @@ fun TitrationBuretteCanvas(
     liquidColor: Color,
     isDark: Boolean,
     acidMolarity: Double = 0.50,
+    analyteVolumeMl: Double = 25.0,
+    hideEquivalenceLine: Boolean = false,
+    dropletPulse: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val stroke = if (isDark) Color(0xFFE2ECFF) else Color(0xFF2B4D6F)
+    val inf = rememberInfiniteTransition(label = "titration_swirl")
+    val swirlPhase by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Restart),
+        label = "swirl"
+    )
+    var dropAnimStart by remember { mutableStateOf(false) }
+    LaunchedEffect(dropletPulse) {
+        if (dropletPulse > 0) {
+            dropAnimStart = true
+            delay(420L)
+            dropAnimStart = false
+        }
+    }
+    val dropYFraction by animateFloatAsState(
+        targetValue = if (dropAnimStart) 1f else 0f,
+        animationSpec = tween(380),
+        label = "drop_fall"
+    )
+    val stopcockAngle by animateFloatAsState(
+        targetValue = if (dropAnimStart) 0f else 90f,
+        animationSpec = tween(260),
+        label = "stopcock"
+    )
+
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
         val buretteX = w * 0.28f
 
-        // Burette Clamp Stand
-        drawLine(stroke.copy(alpha = 0.65f), Offset(buretteX - 48f, h * 0.08f), Offset(buretteX - 48f, h * 0.92f), strokeWidth = 6f)
-        drawLine(stroke.copy(alpha = 0.65f), Offset(buretteX - 75f, h * 0.92f), Offset(buretteX + 75f, h * 0.92f), strokeWidth = 6f)
-        drawLine(stroke.copy(alpha = 0.65f), Offset(buretteX - 48f, h * 0.24f), Offset(buretteX - 14f, h * 0.24f), strokeWidth = 4f)
+        // 3D Lab Table Surface
+        drawRect(
+            brush = Brush.verticalGradient(
+                listOf(
+                    if (isDark) Color(0xFF132238) else Color(0xFFD5EBF3),
+                    if (isDark) Color(0xFF0A1424) else Color(0xFFBBDCE9)
+                )
+            ),
+            topLeft = Offset(0f, h * 0.88f),
+            size = Size(w, h * 0.12f)
+        )
 
-        // Burette Tube (0..40 mL scale)
+        // Burette Clamp Stand
+        drawLine(stroke.copy(alpha = 0.72f), Offset(buretteX - 50f, h * 0.08f), Offset(buretteX - 50f, h * 0.91f), strokeWidth = 7f)
+        drawLine(stroke.copy(alpha = 0.72f), Offset(buretteX - 78f, h * 0.91f), Offset(buretteX + 78f, h * 0.91f), strokeWidth = 7f)
+        drawLine(stroke.copy(alpha = 0.72f), Offset(buretteX - 50f, h * 0.24f), Offset(buretteX - 13f, h * 0.24f), strokeWidth = 5f)
+
+        // Burette Tube (0..40 mL scale with 3D cylindrical glass shading & ticks)
         val burTop = h * 0.06f
         val burBot = h * 0.48f
+        val burH = burBot - burTop
         val fillFrac = ((40f - addedNaohMl) / 40f).coerceIn(0.05f, 1f)
-        val liqTop = burBot - (burBot - burTop) * fillFrac
-        drawRect(Color(0xFFBAE6FD).copy(alpha = 0.85f), Offset(buretteX - 10f, liqTop), Size(20f, burBot - liqTop))
-        drawRect(stroke, Offset(buretteX - 10f, burTop), Size(20f, burBot - burTop), style = Stroke(3f))
-        // Stopcock valve
-        drawCircle(if (abs(addedNaohMl - 25f) <= 0.6f) Color(0xFF10B981) else Color(0xFF0284C7), radius = 8f, center = Offset(buretteX, burBot + 8f))
-        // Drip tip
-        drawLine(stroke, Offset(buretteX, burBot + 16f), Offset(buretteX, burBot + 28f), strokeWidth = 3f)
+        val liqTop = burBot - burH * fillFrac
+        drawRect(
+            brush = Brush.horizontalGradient(
+                listOf(Color(0xFF7DD3FC).copy(alpha = 0.90f), Color(0xFFE0F2FE).copy(alpha = 0.95f), Color(0xFF38BDF8).copy(alpha = 0.85f)),
+                startX = buretteX - 11f,
+                endX = buretteX + 11f
+            ),
+            topLeft = Offset(buretteX - 11f, liqTop),
+            size = Size(22f, burBot - liqTop)
+        )
+        // Curved glass meniscus highlight at top of NaOH column
+        drawOval(
+            color = Color.White.copy(alpha = 0.7f),
+            topLeft = Offset(buretteX - 10f, liqTop - 2.5f),
+            size = Size(20f, 5f)
+        )
+        // Burette Graduation Tick Marks
+        for (t in 0..8) {
+            val ty = burTop + (t / 8f) * burH
+            val tickLen = if (t % 2 == 0) 9f else 5f
+            drawLine(stroke.copy(alpha = 0.75f), Offset(buretteX - 11f, ty), Offset(buretteX - 11f + tickLen, ty), strokeWidth = 1.6f)
+        }
+        drawRect(stroke, Offset(buretteX - 11f, burTop), Size(22f, burH), style = Stroke(3f))
+        // Vertical 3D specular highlight strip
+        drawLine(Color.White.copy(alpha = 0.45f), Offset(buretteX - 6f, burTop + 3f), Offset(buretteX - 6f, burBot - 3f), strokeWidth = 2.2f)
 
-        // Erlenmeyer Flask below burette
+        // Rotatable Stopcock Valve
+        val eqVol = ((analyteVolumeMl * acidMolarity) / 0.50).toFloat()
+        val valveColor = if (abs(addedNaohMl - eqVol) <= 0.65f) Color(0xFF10B981) else Color(0xFF0284C7)
+        val valveCenter = Offset(buretteX, burBot + 9f)
+        drawCircle(valveColor, radius = 8.5f, center = valveCenter)
+        rotate(degrees = stopcockAngle, pivot = valveCenter) {
+            drawLine(Color.White, Offset(buretteX - 11f, valveCenter.y), Offset(buretteX + 11f, valveCenter.y), strokeWidth = 3.5f)
+        }
+        // Drip tip
+        drawLine(stroke, Offset(buretteX, burBot + 17f), Offset(buretteX, burBot + 29f), strokeWidth = 3.2f)
+
+        // Animated Falling Droplet
+        if (dropAnimStart || addedNaohMl > 0f) {
+            val dropStart = burBot + 31f
+            val dropEnd = h * 0.69f
+            val curDropY = dropStart + (dropEnd - dropStart) * (if (dropAnimStart) dropYFraction else 0.35f)
+            if (dropAnimStart) {
+                drawCircle(Color(0xFF38BDF8), radius = 4.2f, center = Offset(buretteX, curDropY))
+            }
+        }
+
+        // Erlenmeyer Flask below burette with 3D liquid shading & meniscus swirl
         val flaskTop = h * 0.60f
-        val flaskBot = h * 0.90f
+        val flaskBot = h * 0.89f
+        val wave = sin(swirlPhase) * 2.5f
         val liqPath = Path().apply {
-            moveTo(buretteX - 24f, flaskTop + 26f)
-            lineTo(buretteX + 24f, flaskTop + 26f)
-            lineTo(buretteX + 46f, flaskBot - 3f)
-            lineTo(buretteX - 46f, flaskBot - 3f)
+            moveTo(buretteX - 24f, flaskTop + 26f + wave)
+            quadraticTo(buretteX, flaskTop + 22f - wave, buretteX + 24f, flaskTop + 26f - wave)
+            lineTo(buretteX + 47f, flaskBot - 3f)
+            lineTo(buretteX - 47f, flaskBot - 3f)
             close()
         }
-        drawPath(liqPath, liquidColor.copy(alpha = 0.88f))
+        drawPath(
+            liqPath,
+            Brush.horizontalGradient(
+                listOf(liquidColor.copy(alpha = 0.82f), liquidColor.copy(alpha = 0.96f), liquidColor.copy(alpha = 0.72f)),
+                startX = buretteX - 47f,
+                endX = buretteX + 47f
+            )
+        )
         val outline = Path().apply {
             moveTo(buretteX - 14f, flaskTop - 8f)
             lineTo(buretteX - 14f, flaskTop + 6f)
-            lineTo(buretteX - 48f, flaskBot)
-            lineTo(buretteX + 48f, flaskBot)
+            lineTo(buretteX - 49f, flaskBot)
+            lineTo(buretteX + 49f, flaskBot)
             lineTo(buretteX + 14f, flaskTop + 6f)
             lineTo(buretteX + 14f, flaskTop - 8f)
         }
         drawPath(outline, stroke, style = Stroke(3.5f))
+        // Flask specular glass sheen
+        drawLine(Color.White.copy(alpha = 0.45f), Offset(buretteX - 22f, flaskTop + 34f), Offset(buretteX - 36f, flaskBot - 12f), strokeWidth = 2.5f)
 
         // Right-side Live Titration pH Curve Chart (0..40 mL, pH 0..14)
         val gLeft = w * 0.50f
         val gRight = w * 0.94f
         val gTop = h * 0.14f
-        val gBot = h * 0.84f
+        val gBot = h * 0.83f
         drawRect(stroke.copy(alpha = 0.25f), Offset(gLeft, gTop), Size(gRight - gLeft, gBot - gTop), style = Stroke(2f))
-        // pH 7 dashed guide line
         val y7 = gBot - (7f / 14f) * (gBot - gTop)
         drawLine(Color(0xFF10B981).copy(alpha = 0.45f), Offset(gLeft, y7), Offset(gRight, y7), strokeWidth = 2f)
 
-        // Sigmoid path up to addedNaohMl
-        val eqVol = ((25.0 * acidMolarity) / 0.50).toFloat()
         val eqX = gLeft + (eqVol / 40f).coerceIn(0f, 1f) * (gRight - gLeft)
-        drawLine(Color(0xFF0284C7).copy(alpha = 0.4f), Offset(eqX, gTop), Offset(eqX, gBot), strokeWidth = 2f)
+        if (!hideEquivalenceLine) {
+            drawLine(Color(0xFF0284C7).copy(alpha = 0.4f), Offset(eqX, gTop), Offset(eqX, gBot), strokeWidth = 2f)
+        }
 
         val curvePath = Path()
         val steps = (addedNaohMl * 2f).toInt().coerceAtLeast(1)
         for (i in 0..steps) {
             val ml = (i / 2f).coerceAtMost(addedNaohMl)
-            val p = VirtualLabCatalog20.titrationPhForNaohAdded(ml, acidMolarity).toFloat()
+            val p = VirtualLabCatalog20.titrationPhForNaohAdded(ml, acidMolarity, analyteVolumeMl).toFloat()
             val px = gLeft + (ml / 40f) * (gRight - gLeft)
             val py = gBot - (p / 14f) * (gBot - gTop)
             if (i == 0) curvePath.moveTo(px, py) else curvePath.lineTo(px, py)
         }
         drawPath(curvePath, Color(0xFF6366F1), style = Stroke(4f))
 
-        // Equivalence Point marker at (eqVol, pH 7.0)
-        drawCircle(Color(0xFF10B981), radius = 5.5f, center = Offset(eqX, y7))
+        if (!hideEquivalenceLine) {
+            drawCircle(Color(0xFF10B981), radius = 5.5f, center = Offset(eqX, y7))
+        }
 
-        // Current Point Dot
-        val curX = gLeft + (addedNaohMl / 40f) * (gRight - gLeft)
+        val curX = gLeft + (addedNaohMl / 40f).coerceIn(0f, 1f) * (gRight - gLeft)
         val curY = gBot - (ph.toFloat() / 14f) * (gBot - gTop)
         drawCircle(Color(0xFFEC4899), radius = 7f, center = Offset(curX, curY))
     }
@@ -852,6 +1265,18 @@ fun GenericExperimentCanvas(
         val w = size.width
         val h = size.height
         val cx = w / 2f
+
+        // 3D-shaded laboratory bench surface
+        drawRect(
+            brush = Brush.verticalGradient(
+                listOf(
+                    if (isDark) Color(0xFF132238) else Color(0xFFD5EBF3),
+                    if (isDark) Color(0xFF0A1424) else Color(0xFFBBDCE9)
+                )
+            ),
+            topLeft = Offset(0f, h * 0.87f),
+            size = Size(w, h * 0.13f)
+        )
 
         when {
             experimentId == "flame_test_spectra" -> {

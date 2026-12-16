@@ -545,7 +545,8 @@ object ChemSeedExtendedLessons {
     val extraQuizQuestions: List<QuizQuestionEntity> = listOf(
         // Visual Diagram Analysis Questions (rendered with diagram widget in QuizScreen!)
         QuizQuestionEntity(
-            id = "q_vis_vsepr_1", unitId = "unit_2", questionType = "MCQ",
+            id = "q_vis_vsepr_1", unitId = "unit_2", lessonId = "u2_l2",
+            questionType = "MCQ", difficultyLevel = "MEDIUM", dokLevel = "DOK2", visualAssetId = "vis_vsepr",
             questionEn = "Visual Analysis [Diagram]: Why does the bent Water molecule shown have a 104.5° angle instead of 180°?",
             questionAr = "تحليل بصري [مخطط]: لماذا يأخذ جزيء الماء زاوية 104.5° بدلاً من 180°؟",
             optionsEn = "Oxygen has 2 lone pairs pushing the O–H bonds down|Hydrogen atoms attract magnetically|Water is ionic|Oxygen has zero electrons",
@@ -555,7 +556,8 @@ object ChemSeedExtendedLessons {
             explanationAr = "يتنافر الزوجان غير الرابطين بقوة أكبر فتتضيق الزاوية إلى 104.5°."
         ),
         QuizQuestionEntity(
-            id = "q_vis_titration_1", unitId = "unit_4", questionType = "MCQ",
+            id = "q_vis_titration_1", unitId = "unit_4", lessonId = "u4_l5",
+            questionType = "MCQ", difficultyLevel = "MEDIUM", dokLevel = "DOK2", visualAssetId = "vis_titration",
             questionEn = "Titration Curve [Diagram]: Why does pH rise nearly vertically around 25.0 mL added NaOH?",
             questionAr = "منحنى المعايرة [مخطط]: لماذا تقفز قيمة pH عمودياً قرب 25.0 مل من NaOH؟",
             optionsEn = "Near equivalence, almost all H⁺ is neutralized so one extra drop flips excess OH⁻ sharply|The thermometer broke|Water evaporated completely|NaCl became a strong acid",
@@ -565,7 +567,8 @@ object ChemSeedExtendedLessons {
             explanationAr = "قرب نقطة التكافؤ تتسبب قطرة واحدة من القاعدة في قفزة حادة للرقم الهيدروجيني."
         ),
         QuizQuestionEntity(
-            id = "q_vis_enthalpy_1", unitId = "unit_5", questionType = "MCQ",
+            id = "q_vis_enthalpy_1", unitId = "unit_5", lessonId = "u5_l2",
+            questionType = "MCQ", difficultyLevel = "MEDIUM", dokLevel = "DOK2", visualAssetId = "vis_enthalpy",
             questionEn = "Energy Profile [Diagram]: What does the dashed green curve represent compared to the solid curve?",
             questionAr = "مخطط الطاقة [مخطط]: ماذا يمثل المنحنى الأخضر المتقطع مقارنة بالمنحنى الأساسي؟",
             optionsEn = "A catalyzed pathway with lower Activation Energy Ea|An endothermic explosion|Zero molecular collisions|Higher reactant enthalpy",
@@ -575,7 +578,8 @@ object ChemSeedExtendedLessons {
             explanationAr = "يخفض العامل الحفاز قمة طاقة التنشيط Ea مع بقاء ΔH ثابتة."
         ),
         QuizQuestionEntity(
-            id = "q_vis_heating_1", unitId = "unit_5", questionType = "MCQ",
+            id = "q_vis_heating_1", unitId = "unit_5", lessonId = "u5_l4",
+            questionType = "MCQ", difficultyLevel = "MEDIUM", dokLevel = "DOK2", visualAssetId = "vis_heating",
             questionEn = "Heating Curve [Diagram]: What occurs along the flat plateau at 100 °C?",
             questionAr = "منحنى التسخين [مخطط]: ماذا يحدث على الجزء الأفقي المستوي عند 100°م؟",
             optionsEn = "Liquid water vaporizes into steam while temperature stays constant|Ice is freezing|Gas pressure becomes zero|Water decomposes into H₂ gas",
@@ -585,7 +589,8 @@ object ChemSeedExtendedLessons {
             explanationAr = "تُستخدم الحرارة في كسر القوى البينية لتحويل السائل لبخار فتثبت الحرارة."
         ),
         QuizQuestionEntity(
-            id = "q_vis_bohr_1", unitId = "unit_1", questionType = "MCQ",
+            id = "q_vis_bohr_1", unitId = "unit_1", lessonId = "u1_l2",
+            questionType = "MCQ", difficultyLevel = "EASY", dokLevel = "DOK1", visualAssetId = "vis_bohr",
             questionEn = "Bohr Diagram [Diagram]: Identify the element with 11 protons and 1 valence electron in shell n=3:",
             questionAr = "مخطط بور [مخطط]: حدد العنصر الذي يمتلك 11 بروتوناً وإلكترون تكافؤ واحداً في n=3:",
             optionsEn = "Lithium (Li)|Sodium (Na)|Magnesium (Mg)|Chlorine (Cl)",
@@ -595,7 +600,8 @@ object ChemSeedExtendedLessons {
             explanationAr = "العدد الذري 11 بتوزيع 2، 8، 1 هو عنصر الصوديوم (Na)."
         ),
         QuizQuestionEntity(
-            id = "q_ext_u1_9", unitId = "unit_1", questionType = "MATCHING",
+            id = "q_ext_u1_9", unitId = "unit_1", lessonId = "u1_l4",
+            questionType = "MATCHING", difficultyLevel = "MEDIUM", dokLevel = "DOK2",
             questionEn = "Match flame colors: [1] Na⁺  [2] Cu²⁺  [3] Li⁺",
             questionAr = "طابق ألوان اللهب: [1] Na⁺  [2] Cu²⁺  [3] Li⁺",
             optionsEn = "1-Golden Yellow, 2-Emerald Green, 3-Crimson Red|1-Green, 2-Red, 3-Blue|1-Violet, 2-White, 3-Orange|1-Red, 2-Yellow, 3-Green",
@@ -605,7 +611,8 @@ object ChemSeedExtendedLessons {
             explanationAr = "الصوديوم أصفر ذهبي والنحاس أخضر زمردي والليثيوم أحمر قرمزي."
         ),
         QuizQuestionEntity(
-            id = "q_ext_u1_10", unitId = "unit_1", questionType = "FILL_BLANK",
+            id = "q_ext_u1_10", unitId = "unit_1", lessonId = "u1_l5",
+            questionType = "FILL_BLANK", difficultyLevel = "EASY", dokLevel = "DOK1",
             questionEn = "Fill the blank: Elements in Group 18 (He, Ne, Ar) are called ______ gases because their outer shell is full.",
             questionAr = "أكمل الفراغ: تسمى عناصر المجموعة 18 بالغازات ______ لاكتمال غلافها الخارجي.",
             optionsEn = "", optionsAr = "", correctAnswer = "noble|Noble|النبيلة|نبيلة|الخاملة",
@@ -613,7 +620,8 @@ object ChemSeedExtendedLessons {
             explanationAr = "عناصر المجموعة 18 هي الغازات النبيلة المستقرة."
         ),
         QuizQuestionEntity(
-            id = "q_ext_u2_9", unitId = "unit_2", questionType = "MCQ",
+            id = "q_ext_u2_9", unitId = "unit_2", lessonId = "u2_l4",
+            questionType = "MCQ", difficultyLevel = "MEDIUM", dokLevel = "DOK2",
             questionEn = "Given EN: K = 0.8, Cl = 3.2. Calculate ΔEN for KCl and classify the bond.",
             questionAr = "إذا كانت سالبية K = 0.8 و Cl = 3.2، احسب ΔEN وصنف رابطة KCl.",
             optionsEn = "2.4 → Ionic|2.4 → Nonpolar Covalent|0.4 → Metallic|4.0 → Hydrogen Bond",
@@ -623,7 +631,8 @@ object ChemSeedExtendedLessons {
             explanationAr = "فرق السالبية 2.4 أكبر من 1.8 لذا فالرابطة أيونية."
         ),
         QuizQuestionEntity(
-            id = "q_ext_u2_10", unitId = "unit_2", questionType = "ORDERING",
+            id = "q_ext_u2_10", unitId = "unit_2", lessonId = "u2_l5",
+            questionType = "ORDERING", difficultyLevel = "MEDIUM", dokLevel = "DOK2", visualAssetId = "vis_lattice",
             questionEn = "Order melting points from LOWEST to HIGHEST: (1) Paraffin Wax  (2) Sugar  (3) NaCl Crystal",
             questionAr = "رتّب درجات الانصهار من الأقل إلى الأعلى: (1) الشمع  (2) السكر  (3) ملح NaCl",
             optionsEn = "Wax < Sugar < NaCl|NaCl < Sugar < Wax|Sugar < Wax < NaCl|Wax < NaCl < Sugar",
@@ -633,7 +642,8 @@ object ChemSeedExtendedLessons {
             explanationAr = "ينصهر الشمع أولاً (~60°م) ثم السكر (186°م) ثم الملح الأيوني (801°م)."
         ),
         QuizQuestionEntity(
-            id = "q_ext_u3_9", unitId = "unit_3", questionType = "EQUATION_BALANCE",
+            id = "q_ext_u3_9", unitId = "unit_3", lessonId = "u3_l1",
+            questionType = "EQUATION_BALANCE", difficultyLevel = "MEDIUM", dokLevel = "DOK2",
             questionEn = "Balance combustion: __CH₄ + __O₂ → __CO₂ + __H₂O",
             questionAr = "زن معادلة احتراق الميثان: __CH₄ + __O₂ → __CO₂ + __H₂O",
             optionsEn = "1, 2, 1, 2|1, 1, 1, 2|2, 3, 2, 4|1, 3, 2, 2",
@@ -643,7 +653,8 @@ object ChemSeedExtendedLessons {
             explanationAr = "1 CH₄ + 2 O₂ → 1 CO₂ + 2 H₂O توازن جميع الذرات."
         ),
         QuizQuestionEntity(
-            id = "q_ext_u3_10", unitId = "unit_3", questionType = "MCQ",
+            id = "q_ext_u3_10", unitId = "unit_3", lessonId = "u3_l5",
+            questionType = "MCQ", difficultyLevel = "MEDIUM", dokLevel = "DOK2",
             questionEn = "If theoretical yield is 20.0 g and actual lab yield is 17.0 g, find Percent Yield:",
             questionAr = "إذا كان المردود النظري 20.0 جم والمردود الفعلي 17.0 جم، ما النسبة المئوية للمردود؟",
             optionsEn = "75%|80%|85%|117%",
@@ -653,7 +664,8 @@ object ChemSeedExtendedLessons {
             explanationAr = "(17.0 / 20.0) × 100% = 85%."
         ),
         QuizQuestionEntity(
-            id = "q_ext_u3_11", unitId = "unit_3", questionType = "SHORT_ANSWER",
+            id = "q_ext_u3_11", unitId = "unit_3", lessonId = "u3_l4",
+            questionType = "SHORT_ANSWER", difficultyLevel = "MEDIUM", dokLevel = "DOK2",
             questionEn = "In the reaction AgNO₃(aq) + NaCl(aq) → AgCl(s)↓ + NaNO₃(aq), write the chemical formula of the solid precipitate:",
             questionAr = "في التفاعل AgNO₃ + NaCl → AgCl↓ + NaNO₃، اكتب الصيغة الكيميائية للراسب الصلب:",
             optionsEn = "", optionsAr = "", correctAnswer = "AgCl|agcl",
@@ -661,7 +673,8 @@ object ChemSeedExtendedLessons {
             explanationAr = "كلوريد الفضة AgCl راسب أبيض غير ذائب."
         ),
         QuizQuestionEntity(
-            id = "q_ext_u4_9", unitId = "unit_4", questionType = "TRUE_FALSE",
+            id = "q_ext_u4_9", unitId = "unit_4", lessonId = "u4_l5",
+            questionType = "TRUE_FALSE", difficultyLevel = "MEDIUM", dokLevel = "DOK2",
             questionEn = "True or False: At the equivalence point of HCl + NaOH titration, Phenolphthalein is ALWAYS dark purple.",
             questionAr = "صح أم خطأ: عند نقطة التكافؤ الدقيقة لمعايرة HCl + NaOH يكون الفينولفثالين بنفسجياً داكناً دائماً.",
             optionsEn = "True|False", optionsAr = "صح|خطأ", correctAnswer = "1",
@@ -669,7 +682,8 @@ object ChemSeedExtendedLessons {
             explanationAr = "خطأ — نقطة التكافؤ عند pH 7.00، ويظهر اللون الوردي الفاتح عند pH 8.2 ثم يغمق عند زيادة القاعدة."
         ),
         QuizQuestionEntity(
-            id = "q_ext_u4_10", unitId = "unit_4", questionType = "STOICHIOMETRY",
+            id = "q_ext_u4_10", unitId = "unit_4", lessonId = "u4_l4",
+            questionType = "STOICHIOMETRY", difficultyLevel = "MEDIUM", dokLevel = "DOK2",
             questionEn = "Calculate the Molarity of 0.60 mol Glucose dissolved in 300 mL (0.30 L) of water:",
             questionAr = "احسب المولارية عند إذابة 0.60 مول جلوكوز في 300 مل (0.30 لتر) محلول:",
             optionsEn = "0.18 M|0.50 M|2.0 M|3.0 M",
@@ -679,7 +693,8 @@ object ChemSeedExtendedLessons {
             explanationAr = "M = 0.60 / 0.30 = 2.0 M."
         ),
         QuizQuestionEntity(
-            id = "q_ext_u5_9", unitId = "unit_5", questionType = "FILL_BLANK",
+            id = "q_ext_u5_9", unitId = "unit_5", lessonId = "u5_l4",
+            questionType = "FILL_BLANK", difficultyLevel = "EASY", dokLevel = "DOK1",
             questionEn = "Fill the blank: To convert degrees Celsius to Kelvin in Gas Laws, add ______.",
             questionAr = "أكمل الفراغ: لتحويل الدرجة المئوية إلى كلفن في قوانين الغازات نضيف العدد ______.",
             optionsEn = "", optionsAr = "", correctAnswer = "273|273.15",
@@ -687,7 +702,8 @@ object ChemSeedExtendedLessons {
             explanationAr = "T(K) = °C + 273."
         ),
         QuizQuestionEntity(
-            id = "q_ext_u5_10", unitId = "unit_5", questionType = "MCQ",
+            id = "q_ext_u5_10", unitId = "unit_5", lessonId = "u5_l3",
+            questionType = "MCQ", difficultyLevel = "HARD", dokLevel = "DOK3",
             questionEn = "DOK3: A student runs Mg + HCl using powdered Mg instead of a ribbon. How do rate AND total H₂ yield change if Mg mass is identical?",
             questionAr = "DOK3: أجرى طالب تفاعل Mg + HCl بمسحوق Mg بدلاً من شريط بالكتلة نفسها. ماذا يحدث للسرعة وحجم H₂ الكلي؟",
             optionsEn = "Faster rate, same total H₂ gas volume|Faster rate, double H₂ gas|Slower rate, half H₂ gas|No change in rate or volume",

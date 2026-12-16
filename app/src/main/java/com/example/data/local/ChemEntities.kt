@@ -71,7 +71,7 @@ data class LessonPlanEntity(
 data class QuizQuestionEntity(
     @PrimaryKey val id: String,
     val unitId: String,
-    val questionType: String, // MCQ, TRUE_FALSE, MATCHING, SHORT_ANSWER, ORDERING, EQUATION_BALANCE, FILL_BLANK
+    val questionType: String, // MCQ, TRUE_FALSE, MATCHING, SHORT_ANSWER, ORDERING, EQUATION_BALANCE, FILL_BLANK, STOICHIOMETRY
     val questionEn: String,
     val questionAr: String,
     val optionsEn: String,
@@ -79,7 +79,11 @@ data class QuizQuestionEntity(
     val correctAnswer: String,
     val explanationEn: String,
     val explanationAr: String,
-    val isCustomByTeacher: Boolean = false
+    val isCustomByTeacher: Boolean = false,
+    val lessonId: String = "",
+    val difficultyLevel: String = "MEDIUM", // EASY, MEDIUM, HARD
+    val dokLevel: String = "DOK2",        // DOK1, DOK2, DOK3
+    val visualAssetId: String = ""        // e.g. vis_bohr, vis_titration, etc.
 )
 
 @Entity(tableName = "quiz_attempts")

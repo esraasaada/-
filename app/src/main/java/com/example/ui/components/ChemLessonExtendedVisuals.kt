@@ -15,9 +15,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,12 +36,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import com.example.R
 import com.example.data.local.LessonEntity
 import com.example.ui.theme.ChemAcidRed
@@ -206,7 +214,80 @@ object ChemLessonExtendedVisuals {
 }
 
 /**
- * Interactive Digital Textbook Cover Banner shown at the top of each Lesson in LearnScreen.
+ * Maps each of the 25 curriculum lessons to its dedicated 3D cartoon cover illustration.
+ */
+fun lessonCoverRes(lessonId: String, unitOrder: Int = 1): Int = when (lessonId) {
+    "u1_l1" -> R.drawable.img_cover_u1_l1
+    "u1_l2" -> R.drawable.img_cover_u1_l2
+    "u1_l3" -> R.drawable.img_cover_u1_l3
+    "u1_l4" -> R.drawable.img_cover_u1_l4
+    "u1_l5" -> R.drawable.img_cover_u1_l5
+    "u2_l1" -> R.drawable.img_cover_u2_l1
+    "u2_l2" -> R.drawable.img_cover_u2_l2
+    "u2_l3" -> R.drawable.img_cover_u2_l3
+    "u2_l4" -> R.drawable.img_cover_u2_l4
+    "u2_l5" -> R.drawable.img_cover_u2_l5
+    "u3_l1" -> R.drawable.img_cover_u3_l1
+    "u3_l2" -> R.drawable.img_cover_u3_l2
+    "u3_l3" -> R.drawable.img_cover_u3_l3
+    "u3_l4" -> R.drawable.img_cover_u3_l4
+    "u3_l5" -> R.drawable.img_cover_u3_l5
+    "u4_l1" -> R.drawable.img_cover_u4_l1
+    "u4_l2" -> R.drawable.img_cover_u4_l2
+    "u4_l3" -> R.drawable.img_cover_u4_l3
+    "u4_l4" -> R.drawable.img_cover_u4_l4
+    "u4_l5" -> R.drawable.img_cover_u4_l5
+    "u5_l1" -> R.drawable.img_cover_u5_l1
+    "u5_l2" -> R.drawable.img_cover_u5_l2
+    "u5_l3" -> R.drawable.img_cover_u5_l3
+    "u5_l4" -> R.drawable.img_cover_u5_l4
+    "u5_l5" -> R.drawable.img_cover_u5_l5
+    else -> when (unitOrder) {
+        1 -> R.drawable.img_cover_u1_l2
+        2 -> R.drawable.img_cover_u2_l2
+        3 -> R.drawable.img_cover_u3_l1
+        4 -> R.drawable.img_cover_u4_l3
+        else -> R.drawable.img_cover_u5_l4
+    }
+}
+
+fun quizVisualDiagramRes(visualAssetId: String, questionId: String): Pair<Int, String>? {
+    val key = visualAssetId.ifBlank {
+        when {
+            questionId.startsWith("q_vis_bohr") -> "vis_bohr"
+            questionId.startsWith("q_vis_isotope") -> "vis_isotope"
+            questionId.startsWith("q_vis_trend") -> "vis_trends"
+            questionId.startsWith("q_vis_vsepr") -> "vis_vsepr"
+            questionId.startsWith("q_vis_titration") -> "vis_titration"
+            questionId.startsWith("q_vis_enthalpy") -> "vis_enthalpy"
+            questionId.startsWith("q_vis_heating") -> "vis_heating"
+            questionId.startsWith("q_vis_mole") -> "vis_mole"
+            questionId.startsWith("q_vis_ph") -> "vis_ph"
+            questionId.startsWith("q_vis_boyle") -> "vis_boyle"
+            questionId.startsWith("q_vis_lattice") -> "vis_lattice"
+            questionId.startsWith("q_vis_eq") -> "vis_equilibrium"
+            else -> ""
+        }
+    }
+    return when (key) {
+        "vis_bohr", "img_quiz_vis_01" -> R.drawable.img_quiz_vis_01 to "Bohr Electron Shells: Na [2, 8, 1]"
+        "vis_isotope", "img_quiz_vis_02" -> R.drawable.img_quiz_vis_02 to "Isotopes: Carbon-12 vs Carbon-14"
+        "vis_trends", "img_quiz_vis_03" -> R.drawable.img_quiz_vis_03 to "Period 2 Radius & Electronegativity"
+        "vis_vsepr", "img_quiz_vis_04" -> R.drawable.img_quiz_vis_04 to "VSEPR Shapes & Bond Angles"
+        "vis_titration", "img_quiz_vis_05" -> R.drawable.img_quiz_vis_05 to "Titration S-Curve (HCl + NaOH)"
+        "vis_enthalpy", "img_quiz_vis_06" -> R.drawable.img_quiz_vis_06 to "Enthalpy & Catalyst Profile"
+        "vis_heating", "img_quiz_vis_07" -> R.drawable.img_quiz_vis_07 to "Water Heating Curve (0°C & 100°C)"
+        "vis_mole", "img_quiz_vis_08" -> R.drawable.img_quiz_vis_08 to "Stoichiometry Mole Bridge"
+        "vis_ph", "img_quiz_vis_09" -> R.drawable.img_quiz_vis_09 to "pH Scale (0-14) & Indicators"
+        "vis_boyle", "img_quiz_vis_10" -> R.drawable.img_quiz_vis_10 to "Boyle's Law Syringe P₁V₁ = P₂V₂"
+        "vis_lattice", "img_quiz_vis_11" -> R.drawable.img_quiz_vis_11 to "Ionic Lattice vs Covalent Wax"
+        "vis_equilibrium", "img_quiz_vis_12" -> R.drawable.img_quiz_vis_12 to "Equilibrium: N₂O₄ ⇌ 2NO₂"
+        else -> null
+    }
+}
+
+/**
+ * Interactive Digital Textbook Cover Banner shown in lesson library & at the top of each Lesson in LearnScreen.
  */
 @Composable
 fun LessonDigitalBookCover(
@@ -216,23 +297,19 @@ fun LessonDigitalBookCover(
     isDarkMode: Boolean,
     currentPage: Int,
     totalPages: Int,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    heightDp: Int = 140,
+    showPageCounter: Boolean = true
 ) {
-    val coverRes = when (lesson.unitOrder) {
-        1 -> R.drawable.img_ebook_cover_3d
-        2 -> R.drawable.img_welcome_students_light_1796294246271
-        3 -> R.drawable.img_lab_reaction_scene_1796293220984
-        4 -> R.drawable.img_hijab_student_3d
-        else -> R.drawable.img_lab_titration_3d
-    }
-    val overlay = if (isDarkMode) Color(0xFF0A1931).copy(alpha = 0.72f) else Color(0xFF0F2942).copy(alpha = 0.58f)
+    val coverRes = lessonCoverRes(lesson.id, lesson.unitOrder)
+    val overlay = if (isDarkMode) Color(0xFF07162B).copy(alpha = 0.66f) else Color(0xFF09223B).copy(alpha = 0.48f)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(132.dp)
+            .height(heightDp.dp)
             .clip(RoundedCornerShape(18.dp))
-            .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.40f), RoundedCornerShape(18.dp))
+            .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
             .semantics {
                 contentDescription = if (isArabic) "غلاف الكتاب الرقمي للدرس: ${lesson.titleAr}" else "Digital textbook cover for ${lesson.titleEn}"
             }
@@ -248,7 +325,7 @@ fun LessonDigitalBookCover(
                 .fillMaxSize()
                 .background(
                     Brush.horizontalGradient(
-                        listOf(overlay, overlay.copy(alpha = 0.35f))
+                        listOf(overlay, overlay.copy(alpha = 0.22f))
                     )
                 )
         )
@@ -275,17 +352,19 @@ fun LessonDigitalBookCover(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
-                Surface(
-                    color = Color.Black.copy(alpha = 0.45f),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text(
-                        text = if (isArabic) "صفحة ${currentPage + 1} من $totalPages" else "Page ${currentPage + 1} / $totalPages",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
+                if (showPageCounter) {
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.48f),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = if (isArabic) "صفحة ${currentPage + 1} من $totalPages" else "Page ${currentPage + 1} / $totalPages",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -311,29 +390,46 @@ fun LessonDigitalBookCover(
 }
 
 /**
- * Scientific Visual Diagram Card attached to visual analysis questions inside QuizScreen.
+ * Scientific Visual Diagram Card attached to visual analysis questions inside QuizScreen,
+ * supporting tap-to-zoom with pinch and slider magnification.
  */
 @Composable
 fun QuizVisualDiagramCard(
     questionId: String,
     isArabic: Boolean,
     isDarkMode: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    visualAssetId: String = "",
+    onOpenZoom: ((Int, String) -> Unit)? = null
 ) {
-    val visualTag = when {
-        questionId.startsWith("q_vis_vsepr") -> "VSEPR"
-        questionId.startsWith("q_vis_titration") -> "TITRATION"
-        questionId.startsWith("q_vis_enthalpy") -> "ENTHALPY"
-        questionId.startsWith("q_vis_heating") -> "HEATING"
-        questionId.startsWith("q_vis_bohr") -> "BOHR"
-        else -> return
-    }
-    val label = when (visualTag) {
-        "VSEPR" -> if (isArabic) "نموذج VSEPR: جزيء الماء المنحني (104.5°)" else "VSEPR Diagram: Water Bent 104.5°"
-        "TITRATION" -> if (isArabic) "منحنى المعايرة: HCl + NaOH" else "Titration Curve: HCl + NaOH"
-        "ENTHALPY" -> if (isArabic) "مخطط الطاقة مع المحفز" else "Reaction Energy Diagram (Catalyst)"
-        "HEATING" -> if (isArabic) "منحنى تسخين الماء (0°م و 100°م)" else "Water Heating Curve (0°C & 100°C)"
-        else -> if (isArabic) "توزيع مستويات بور (2, 8, 1)" else "Bohr Shell Diagram (2, 8, 1)"
+    val resolved = quizVisualDiagramRes(visualAssetId, questionId) ?: return
+    val (resId, defaultLabel) = resolved
+    val label = when {
+        visualAssetId == "vis_bohr" || questionId.startsWith("q_vis_bohr") ->
+            if (isArabic) "توزيع مستويات بور (2, 8, 1)" else "Bohr Shell Diagram: Na [2, 8, 1]"
+        visualAssetId == "vis_isotope" || questionId.startsWith("q_vis_isotope") ->
+            if (isArabic) "مقارنة النظائر: كربون-12 مقابل كربون-14" else "Isotopes: Carbon-12 vs Carbon-14"
+        visualAssetId == "vis_trends" || questionId.startsWith("q_vis_trend") ->
+            if (isArabic) "تدرج نصف القطر والسالبية في الدورة" else "Periodic Trends: Radius & Electronegativity"
+        visualAssetId == "vis_vsepr" || questionId.startsWith("q_vis_vsepr") ->
+            if (isArabic) "نموذج VSEPR: الأشكال الجزيئية والزوايا" else "VSEPR Diagram: Molecular Shapes & Bond Angles"
+        visualAssetId == "vis_titration" || questionId.startsWith("q_vis_titration") ->
+            if (isArabic) "منحنى المعايرة: HCl + NaOH" else "Titration Curve: HCl + NaOH"
+        visualAssetId == "vis_enthalpy" || questionId.startsWith("q_vis_enthalpy") ->
+            if (isArabic) "مخطط الطاقة مع العامل الحفاز" else "Reaction Energy Diagram (Catalyst)"
+        visualAssetId == "vis_heating" || questionId.startsWith("q_vis_heating") ->
+            if (isArabic) "منحنى تسخين الماء (0°م و 100°م)" else "Water Heating Curve (0°C & 100°C)"
+        visualAssetId == "vis_mole" || questionId.startsWith("q_vis_mole") ->
+            if (isArabic) "جسر المول والحسابات الكيميائية" else "Stoichiometry Mole Bridge"
+        visualAssetId == "vis_ph" || questionId.startsWith("q_vis_ph") ->
+            if (isArabic) "مقياس pH (0–14) وألوان الكواشف" else "pH Scale (0–14) & Indicators"
+        visualAssetId == "vis_boyle" || questionId.startsWith("q_vis_boyle") ->
+            if (isArabic) "قانون بويل: مكبس الضغط والحجم" else "Boyle's Law Syringe: P₁V₁ = P₂V₂"
+        visualAssetId == "vis_lattice" || questionId.startsWith("q_vis_lattice") ->
+            if (isArabic) "الشبكة البلورية الأيونية مقابل الجزيئية" else "Ionic Crystal Lattice vs Molecular Solid"
+        visualAssetId == "vis_equilibrium" || questionId.startsWith("q_vis_eq") ->
+            if (isArabic) "اتزان لوشاتيليه: N₂O₄ ⇌ 2NO₂" else "Le Chatelier Equilibrium: N₂O₄ ⇌ 2NO₂"
+        else -> defaultLabel
     }
     val bg = if (isDarkMode) Color(0xFF0E1F3E) else Color(0xFFF0FBFC)
 
@@ -342,88 +438,152 @@ fun QuizVisualDiagramCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(bg)
-            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.38f), RoundedCornerShape(14.dp))
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
-        )
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(110.dp)
-                .semantics { contentDescription = label }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            val w = size.width
-            val h = size.height
-            val axisCol = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF334155)
-            when (visualTag) {
-                "VSEPR" -> {
-                    val cx = w / 2f
-                    val cy = h * 0.42f
-                    drawCircle(Color(0xFFEF4444), radius = 20f, center = Offset(cx, cy))
-                    drawCircle(Color(0xFF38BDF8), radius = 12f, center = Offset(cx - 56f, cy + 44f))
-                    drawCircle(Color(0xFF38BDF8), radius = 12f, center = Offset(cx + 56f, cy + 44f))
-                    drawLine(axisCol, Offset(cx, cy), Offset(cx - 56f, cy + 44f), strokeWidth = 5f)
-                    drawLine(axisCol, Offset(cx, cy), Offset(cx + 56f, cy + 44f), strokeWidth = 5f)
-                    // Lone pairs on oxygen
-                    drawCircle(ChemGold, radius = 5f, center = Offset(cx - 12f, cy - 28f))
-                    drawCircle(ChemGold, radius = 5f, center = Offset(cx + 12f, cy - 28f))
-                }
-                "TITRATION" -> {
-                    drawLine(axisCol, Offset(36f, 10f), Offset(36f, h - 16f), strokeWidth = 3f)
-                    drawLine(axisCol, Offset(36f, h - 16f), Offset(w - 20f, h - 16f), strokeWidth = 3f)
-                    val p = Path().apply {
-                        moveTo(40f, h * 0.80f)
-                        cubicTo(w * 0.45f, h * 0.78f, w * 0.47f, h * 0.72f, w * 0.52f, h * 0.48f)
-                        cubicTo(w * 0.57f, h * 0.22f, w * 0.60f, h * 0.16f, w - 24f, h * 0.15f)
-                    }
-                    drawPath(p, Color(0xFF00A896), style = Stroke(5f))
-                    drawCircle(Color(0xFFEC4899), radius = 7f, center = Offset(w * 0.52f, h * 0.48f))
-                }
-                "ENTHALPY" -> {
-                    drawLine(axisCol, Offset(36f, 10f), Offset(36f, h - 16f), strokeWidth = 3f)
-                    drawLine(axisCol, Offset(36f, h - 16f), Offset(w - 20f, h - 16f), strokeWidth = 3f)
-                    val uncat = Path().apply {
-                        moveTo(44f, h * 0.52f)
-                        quadraticTo(w * 0.48f, h * 0.04f, w - 28f, h * 0.78f)
-                    }
-                    val cat = Path().apply {
-                        moveTo(44f, h * 0.52f)
-                        quadraticTo(w * 0.48f, h * 0.26f, w - 28f, h * 0.78f)
-                    }
-                    drawPath(uncat, Color(0xFFEF4444), style = Stroke(4f))
-                    drawPath(
-                        cat,
-                        ChemEmerald,
-                        style = Stroke(4f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f)))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f)
+            )
+            if (onOpenZoom != null) {
+                Surface(
+                    onClick = { onOpenZoom(resId, label) },
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = if (isArabic) "تكبير الشكل 🔍" else "Tap to Zoom 🔍",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
-                "HEATING" -> {
-                    drawLine(axisCol, Offset(36f, 10f), Offset(36f, h - 16f), strokeWidth = 3f)
-                    drawLine(axisCol, Offset(36f, h - 16f), Offset(w - 20f, h - 16f), strokeWidth = 3f)
-                    val pts = listOf(
-                        Offset(42f, h * 0.80f), Offset(w * 0.28f, h * 0.62f), Offset(w * 0.46f, h * 0.62f),
-                        Offset(w * 0.62f, h * 0.32f), Offset(w * 0.80f, h * 0.32f), Offset(w - 24f, h * 0.14f)
-                    )
-                    for (i in 0 until pts.size - 1) {
-                        drawLine(if (pts[i].y == pts[i + 1].y) ChemAmber else Color(0xFF0EA5E9), pts[i], pts[i + 1], strokeWidth = 5f)
-                    }
-                }
-                else -> { // BOHR 2,8,1
-                    val cx = w / 2f
-                    val cy = h / 2f
-                    drawCircle(Color(0xFFEF4444), radius = 12f, center = Offset(cx, cy))
-                    listOf(22f to 2, 36f to 8, 50f to 1).forEach { (r, eCount) ->
-                        drawCircle(axisCol.copy(alpha = 0.5f), radius = r, center = Offset(cx, cy), style = Stroke(2f))
-                        for (k in 0 until eCount) {
-                            val angle = (2 * PI * k / eCount).toFloat()
-                            drawCircle(Color(0xFF00B4D8), radius = 4.5f, center = Offset(cx + cos(angle) * r, cy + sin(angle) * r))
+            }
+        }
+        Surface(
+            onClick = { onOpenZoom?.invoke(resId, label) },
+            enabled = onOpenZoom != null,
+            color = Color.Transparent,
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Image(
+                painter = painterResource(id = resId),
+                contentDescription = label,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(152.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .then(
+                        if (onOpenZoom != null) {
+                            Modifier.border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+                        } else {
+                            Modifier
                         }
+                    )
+            )
+        }
+    }
+}
+
+fun lessonVisualDiagramRes(lessonId: String): Int = when (lessonId) {
+    "u1_l1" -> R.drawable.img_quiz_vis_02
+    "u1_l2", "u1_l4" -> R.drawable.img_quiz_vis_01
+    "u1_l3", "u1_l5" -> R.drawable.img_quiz_vis_03
+    "u2_l1", "u2_l2", "u2_l3", "u2_l4" -> R.drawable.img_quiz_vis_04
+    "u2_l5" -> R.drawable.img_quiz_vis_11
+    "u3_l1", "u3_l2", "u3_l3", "u3_l4", "u3_l5" -> R.drawable.img_quiz_vis_08
+    "u4_l1", "u4_l2", "u4_l4" -> R.drawable.img_quiz_vis_09
+    "u4_l3", "u4_l5" -> R.drawable.img_quiz_vis_05
+    "u5_l1" -> R.drawable.img_quiz_vis_10
+    "u5_l2", "u5_l3" -> R.drawable.img_quiz_vis_06
+    "u5_l4" -> R.drawable.img_quiz_vis_07
+    "u5_l5" -> R.drawable.img_quiz_vis_12
+    else -> R.drawable.img_quiz_vis_08
+}
+
+@Composable
+fun ZoomableVisualDialog(
+    resId: Int,
+    title: String,
+    isArabic: Boolean,
+    onDismiss: () -> Unit
+) {
+    var scale by remember(resId) { mutableFloatStateOf(1f) }
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = onDismiss) {
+                        Text(if (isArabic) "إغلاق" else "Close")
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(260.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFFF8FAFC))
+                ) {
+                    Image(
+                        painter = painterResource(id = resId),
+                        contentDescription = title,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer(
+                                scaleX = scale,
+                                scaleY = scale
+                            )
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(onClick = { scale = (scale - 0.5f).coerceAtLeast(1f) }) {
+                        Text("−")
+                    }
+                    Text(
+                        text = "${(scale * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    OutlinedButton(onClick = { scale = (scale + 0.5f).coerceAtMost(3f) }) {
+                        Text("+")
+                    }
+                    OutlinedButton(onClick = { scale = 1f }) {
+                        Text(if (isArabic) "إعادة" else "Reset")
                     }
                 }
             }

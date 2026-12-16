@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.OfflinePin
@@ -37,6 +38,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -61,8 +63,13 @@ fun WelcomeScreen(
     onToggleLanguage: () -> Unit,
     onToggleTheme: () -> Unit,
     onEnterStudent: () -> Unit,
-    onEnterTeacher: () -> Unit
+    onEnterTeacher: () -> Unit,
+    onPlayArabicWelcome: () -> Unit = {},
+    onStopAudio: () -> Unit = {}
 ) {
+    DisposableEffect(Unit) {
+        onDispose { onStopAudio() }
+    }
     val isDark = state.settings.isDarkMode
     val isArabic = state.settings.language.isRtl
 
@@ -184,6 +191,21 @@ fun WelcomeScreen(
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                     )
+                }
+
+                if (isArabic) {
+                    OutlinedButton(
+                        onClick = onPlayArabicWelcome,
+                        modifier = Modifier.testTag("welcome_intro_audio_btn")
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = "استمع للمقدمة",
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.size(8.dp))
+                        Text("استمع للمقدمة", fontWeight = FontWeight.SemiBold)
+                    }
                 }
 
                 Card(

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -25,8 +26,11 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -56,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.ai.AiTeacherReply
 import com.example.data.ai.ChemAiTeacherEngine
 import com.example.data.ai.GeminiChemClient
+import com.example.data.ai.TutorActionMode
 import com.example.domain.model.TeacherAttribution
 import com.example.ui.ChemUiState
 import com.example.ui.components.AnimatedTeacherAvatar
@@ -70,7 +75,7 @@ import java.util.Locale
 @Composable
 fun AiTeacherScreen(
     state: ChemUiState,
-    onAskQuestion: suspend (query: String, simplifiedMode: Boolean) -> AiTeacherReply,
+    onAskQuestion: suspend (query: String, simplifiedMode: Boolean, activeLessonId: String?, mode: TutorActionMode) -> AiTeacherReply,
     onSetPreferCloudGemini: (Boolean) -> Unit,
     onSpeakText: (String) -> Unit,
     onOpenSuggestedRoute: (String) -> Unit
@@ -81,15 +86,24 @@ fun AiTeacherScreen(
     var isThinking by remember { mutableStateOf(false) }
     var showSetupGuide by remember { mutableStateOf(false) }
     var simplified by remember(state.settings.simplifiedReadingMode) { mutableStateOf(state.settings.simplifiedReadingMode) }
-    val geminiKeyReady = remember { GeminiChemClient.isApiKeyConfigured() }
+    var activeLessonId by remember(state.settings.lastOpenedLessonId, state.lessons) {
+        mutableStateOf(
+            state.lessons.find { it.id == state.settings.lastOpenedLessonId }?.id
+                ?: state.lessons.firstOrNull()?.id
+        )
+    }
+    val activeLesson = state.lessons.find { it.id == activeLessonId }
+
+    val proxyReady = remember { GeminiChemClient.isProxyConfigured() }
+    val cloudReady = remember { GeminiChemClient.isCloudAiReady() }
 
     val replies = remember {
         mutableStateListOf(
             AiTeacherReply(
-                titleEn = "Hello! I'm Mr. Omar's Chemistry AI Coach",
+                titleEn = "Hello! I'm Mrs. Israa Abu Saada's Chemistry AI Coach",
                 titleAr = "أهلاً بك مع المعلم الذكي لمادة الكيمياء",
-                bodyEn = "Ask me to explain any Grade 10 lesson, calculate Molar Mass (type e.g. Ca(OH)2), diagnose your quiz weaknesses, or try step-by-step practice problems below!",
-                bodyAr = "اسألني شرح أي درس، أو اكتب صيغة مثل Ca(OH)2 لحساب كتلتها المولية، أو اضغط تشخيص الاختبارات، أو تدرّب على المسائل التدرجية بالأسفل!"
+                bodyEn = "Select any lesson context below for tailored Simplify, Re-explain, or Extra Example coaching, calculate Molar Mass (e.g. Ca(OH)2), or diagnose your quiz weaknesses!",
+                bodyAr = "اختر أي درس بالأسفل لتبسيطه أو إعادة شرحه أو حل مثال إضافي عليه، أو اكتب صيغة مثل Ca(OH)2 لحساب كتلتها المولية!"
             )
         )
     }
@@ -115,15 +129,22 @@ fun AiTeacherScreen(
         listOf("Molar mass Ca(OH)2", "Burette titration", "Vinegar + Baking Soda", "VSEPR shapes", "pH scale", "Diagnose my mistakes")
     }
 
-    fun submitQuery(textToAsk: String) {
+    fun submitQuery(textToAsk: String, mode: TutorActionMode = TutorActionMode.NORMAL) {
         val clean = textToAsk.trim()
         if (clean.isBlank() || isThinking) return
-        query = ""
+        if (mode == TutorActionMode.NORMAL) query = ""
         isThinking = true
         scope.launch {
-            val reply = runCatching { onAskQuestion(clean, simplified) }
+            val reply = runCatching { onAskQuestion(clean, simplified, activeLessonId, mode) }
                 .getOrElse {
-                    ChemAiTeacherEngine.answerQuestion(clean, simplified, state.lessons, state.quizAttempts)
+                    ChemAiTeacherEngine.answerQuestion(
+                        query = clean,
+                        simplifiedMode = simplified,
+                        lessons = state.lessons,
+                        attempts = state.quizAttempts,
+                        activeLesson = activeLesson,
+                        mode = mode
+                    )
                 }
             replies.add(0, reply)
             isThinking = false
@@ -134,6 +155,7 @@ fun AiTeacherScreen(
         isThinking -> TeacherExpressionState.THINKING
         state.isSpeaking -> TeacherExpressionState.SPEAKING
         showAnswer -> TeacherExpressionState.CELEBRATING
+        hintLevel > 0 -> TeacherExpressionState.HINTING
         else -> TeacherExpressionState.TEACHING
     }
 
@@ -144,7 +166,7 @@ fun AiTeacherScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Animated 3D Male Chemistry Teacher Card + Voice + Gemini Status
+        // Animated 3D Male Chemistry Teacher Card + Voice + Secure Proxy/Offline Status
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
             modifier = Modifier.fillMaxWidth()
@@ -178,12 +200,14 @@ fun AiTeacherScreen(
                         )
                         Text(
                             text = when {
-                                geminiKeyReady && state.settings.preferCloudGemini && state.isOnline ->
-                                    if (isArabic) "مفعّل: Gemini 2.5 السحابي + المحرك المحلي" else "Active: Gemini 2.5 Cloud + Offline Fallback"
-                                geminiKeyReady && !state.isOnline ->
-                                    if (isArabic) "مفتاح Gemini جاهز — تعمل الآن بالمحرك المحلي دون نت" else "Gemini Key ready — offline fallback active now"
+                                proxyReady && state.settings.preferCloudGemini && state.isOnline ->
+                                    if (isArabic) "متصل عبر خادم HTTPS الآمن + المحرك المحلي" else "Active: Secure HTTPS AI Proxy + Offline Engine"
+                                cloudReady && state.settings.preferCloudGemini && state.isOnline ->
+                                    if (isArabic) "مفعّل: Gemini السحابي + المحرك المحلي" else "Active: Gemini Cloud + Offline Fallback"
+                                cloudReady && !state.isOnline ->
+                                    if (isArabic) "مُعدّ — يعمل الآن بالمحرك المحلي دون نت" else "Cloud configured — offline engine active now"
                                 else ->
-                                    if (isArabic) "يعمل محلياً دون إنترنت (محرك الكيمياء الذكي)" else "Offline On-Device Chemistry Tutor & Formula Engine"
+                                    if (isArabic) "وضع عدم الاتصال (محرك الكيمياء المحلي الذكي)" else "Offline On-Device Chemistry Tutor & Formula Engine"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -199,7 +223,7 @@ fun AiTeacherScreen(
                     }
                 }
 
-                // Gemini Cloud Opt-in + Transparent Setup Info
+                // Cloud Proxy Opt-in + Transparent Setup Info (no hardcoded key!)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -207,19 +231,19 @@ fun AiTeacherScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(
-                            imageVector = if (geminiKeyReady) Icons.Default.AutoAwesome else Icons.Default.CloudOff,
+                            imageVector = if (cloudReady) Icons.Default.AutoAwesome else Icons.Default.CloudOff,
                             contentDescription = null,
-                            tint = if (geminiKeyReady) ChemEmerald else ChemAmber,
+                            tint = if (cloudReady) ChemEmerald else ChemAmber,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = if (isArabic) "تفضيل Gemini السحابي عند توفر الإنترنت" else "Prefer Gemini Cloud AI when online",
+                            text = if (isArabic) "تفعيل الذكاء السحابي (بدون إرسال بيانات شخصية)" else "Prefer Cloud AI when online (PII-stripped)",
                             style = MaterialTheme.typography.labelMedium
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { showSetupGuide = !showSetupGuide }, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Default.Info, contentDescription = "Gemini Setup Info", modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Info, contentDescription = "AI Setup Info", modifier = Modifier.size(18.dp))
                         }
                         Switch(
                             checked = state.settings.preferCloudGemini,
@@ -228,20 +252,91 @@ fun AiTeacherScreen(
                     }
                 }
 
-                if (showSetupGuide || (!geminiKeyReady && state.settings.preferCloudGemini && state.isOnline)) {
+                if (showSetupGuide || (!cloudReady && state.settings.preferCloudGemini && state.isOnline)) {
                     Surface(
                         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
                         shape = MaterialTheme.shapes.small
                     ) {
                         Text(
                             text = if (isArabic) {
-                                "لتفعيل ذكاء Gemini السحابي: أضف GEMINI_API_KEY في لوحة الأسرار (Secrets Panel) داخل AI Studio وأعد البناء. عند عدم توفر مفتاح أو عند انقطاع الإنترنت يعمل المحرك المحلي تلقائياً بدقة كاملة."
+                                "للأمان والخصوصية، لا يحتوي التطبيق على أي مفتاح API مدمج. لتفعيل Gemini السحابي أضف GEMINI_PROXY_URL (خادم HTTPS آمن) أو GEMINI_API_KEY في لوحة الأسرار قبل البناء. يتم تجريد أسماء الطلاب وملاحظاتهم تلقائياً قبل الإرسال، ويعمل المساعد المحلي دائماً دون نت."
                             } else {
-                                "To enable Gemini Cloud AI: add GEMINI_API_KEY in the AI Studio Secrets panel and rebuild. Without a key or while offline, the on-device chemistry tutor responds automatically."
+                                "For security, no API keys are hardcoded in the APK. Set GEMINI_PROXY_URL (recommended HTTPS proxy) or GEMINI_API_KEY in AI Studio Secrets before building. Student names and personal data are stripped from all cloud queries, and the offline tutor works 100% without internet."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(10.dp)
                         )
+                    }
+                }
+            }
+        }
+
+        // Lesson Context Selector + Pedagogical Quick Actions (Simplify, Re-explain, Extra Example)
+        if (state.lessons.isNotEmpty()) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Default.MenuBook, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = if (isArabic) "سياق الدرس الحالي:" else "Active Lesson Context:",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        state.lessons.sortedWith(compareBy({ it.unitOrder }, { it.lessonOrder })).forEach { lesson ->
+                            FilterChip(
+                                selected = activeLessonId == lesson.id,
+                                onClick = { activeLessonId = lesson.id },
+                                label = {
+                                    Text(
+                                        text = "U${lesson.unitOrder}.${lesson.lessonOrder}: ${(if (isArabic) lesson.titleAr else lesson.titleEn).take(16)}",
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            )
+                        }
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                val title = if (isArabic) activeLesson?.titleAr else activeLesson?.titleEn
+                                submitQuery(title ?: "Simplify", TutorActionMode.SIMPLIFY)
+                            },
+                            enabled = !isThinking && activeLesson != null,
+                            modifier = Modifier.testTag("ai_btn_simplify")
+                        ) {
+                            Icon(Icons.Default.Psychology, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.size(4.dp))
+                            Text(if (isArabic) "بسّط الدرس" else "Simplify")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val title = if (isArabic) activeLesson?.titleAr else activeLesson?.titleEn
+                                submitQuery(title ?: "Re-explain", TutorActionMode.REEXPLAIN)
+                            },
+                            enabled = !isThinking && activeLesson != null,
+                            modifier = Modifier.testTag("ai_btn_reexplain")
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.size(4.dp))
+                            Text(if (isArabic) "أعد الشرح" else "Re-explain")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val title = if (isArabic) activeLesson?.titleAr else activeLesson?.titleEn
+                                submitQuery(title ?: "Extra Example", TutorActionMode.EXTRA_EXAMPLE)
+                            },
+                            enabled = !isThinking && activeLesson != null,
+                            modifier = Modifier.testTag("ai_btn_example")
+                        ) {
+                            Icon(Icons.Default.School, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.size(4.dp))
+                            Text(if (isArabic) "مثال إضافي" else "Extra Example")
+                        }
                     }
                 }
             }

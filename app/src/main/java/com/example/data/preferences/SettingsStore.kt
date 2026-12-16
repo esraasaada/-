@@ -36,7 +36,7 @@ data class UserSettings(
     val extraQuizTimeMultiplier: Float = 1.0f,
     val isTeacherMode: Boolean = false,
     val studentName: String = "Layla Al-Mansoor",
-    val teacherName: String = "Mr. Omar Farajallah",
+    val teacherName: String = "Mrs. Israa Abu Saada",
     val musicMuted: Boolean = false,
     val musicVolume: Float = 0.14f,
     val voiceMuted: Boolean = false,
@@ -112,7 +112,7 @@ class SettingsStore(private val context: Context) {
             extraQuizTimeMultiplier = (prefs[Keys.EXTRA_QUIZ_TIME] ?: 1.0f).coerceIn(1.0f, 2.0f),
             isTeacherMode = prefs[Keys.TEACHER_MODE] ?: false,
             studentName = prefs[Keys.STUDENT_NAME] ?: "Layla Al-Mansoor",
-            teacherName = prefs[Keys.TEACHER_NAME] ?: "Mr. Omar Farajallah",
+            teacherName = normalizeTeacherName(prefs[Keys.TEACHER_NAME]),
             musicMuted = prefs[Keys.MUSIC_MUTED] ?: false,
             musicVolume = (prefs[Keys.MUSIC_VOLUME] ?: 0.14f).coerceIn(0f, 1f),
             voiceMuted = prefs[Keys.VOICE_MUTED] ?: false,
@@ -163,7 +163,7 @@ class SettingsStore(private val context: Context) {
     suspend fun setExtraQuizTimeMultiplier(mult: Float) = context.dataStore.edit { it[Keys.EXTRA_QUIZ_TIME] = mult.coerceIn(1.0f, 2.0f) }
     suspend fun setTeacherMode(enabled: Boolean) = context.dataStore.edit { it[Keys.TEACHER_MODE] = enabled }
     suspend fun setStudentName(name: String) = context.dataStore.edit { it[Keys.STUDENT_NAME] = name.ifBlank { "Grade 10 Student" } }
-    suspend fun setTeacherName(name: String) = context.dataStore.edit { it[Keys.TEACHER_NAME] = name.ifBlank { "Mr. Omar Farajallah" } }
+    suspend fun setTeacherName(name: String) = context.dataStore.edit { it[Keys.TEACHER_NAME] = name.ifBlank { "Mrs. Israa Abu Saada" } }
     suspend fun setMusicMuted(muted: Boolean) = context.dataStore.edit { it[Keys.MUSIC_MUTED] = muted }
     suspend fun setMusicVolume(volume: Float) = context.dataStore.edit { it[Keys.MUSIC_VOLUME] = volume.coerceIn(0f, 1f) }
     suspend fun setVoiceMuted(muted: Boolean) = context.dataStore.edit { it[Keys.VOICE_MUTED] = muted }
@@ -205,4 +205,15 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun resetAll() = context.dataStore.edit { it.clear() }
+
+    private fun normalizeTeacherName(stored: String?): String {
+        val raw = stored?.trim().orEmpty()
+        if (raw.isEmpty()) return "Mrs. Israa Abu Saada"
+        val lower = raw.lowercase()
+        return if ("faraj" in lower || "فرج" in raw) {
+            "Mrs. Israa Abu Saada"
+        } else {
+            raw
+        }
+    }
 }

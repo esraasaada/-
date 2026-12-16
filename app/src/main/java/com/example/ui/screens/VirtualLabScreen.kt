@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -48,6 +50,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -66,6 +69,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.audio.LabSfxType
 import com.example.data.local.LabReportEntity
 import com.example.data.local.VirtualLabProgressEntity
 import com.example.domain.model.InvestigationCatalog
@@ -96,8 +100,14 @@ fun VirtualLabScreen(
     onUpdateLab: (String, (VirtualLabProgressEntity) -> VirtualLabProgressEntity) -> Unit,
     onCreateLabReport: (LabReportEntity) -> Unit,
     onSpeakText: (String) -> Unit,
-    onPlayFeedback: (Boolean) -> Unit
+    onPlayFeedback: (Boolean) -> Unit,
+    onPlayLabSfx: (LabSfxType) -> Unit = {},
+    onPlayArabicIntro: () -> Unit = {},
+    onStopAudio: () -> Unit = {}
 ) {
+    DisposableEffect(Unit) {
+        onDispose { onStopAudio() }
+    }
     val isArabic = state.settings.language.isRtl
     val isDark = state.settings.isDarkMode
     var show20LabWorkbench by remember(initialExperimentId) {
@@ -183,11 +193,11 @@ fun VirtualLabScreen(
                         completedStepsMask = it.completedStepsMask or (1 shl 4),
                         lastMeasuredTemp = tempOut,
                         lastMeasuredPh = phOut,
-                        lastMeasuredPrimary = primOut,
-                        isCompleted = true
+                        lastMeasuredPrimary = primOut
                     )
                 }
-                onPlayFeedback(true)
+                onPlayLabSfx(if (selectedSimIndex == 0) LabSfxType.GAS_FIZZ else LabSfxType.DROP_PLOP)
+                onPlayLabSfx(LabSfxType.SUCCESS_CHIME)
             }
         }
     }
@@ -238,9 +248,32 @@ fun VirtualLabScreen(
                         .padding(14.dp),
                     contentAlignment = Alignment.BottomStart
                 ) {
-                    Column {
-                        Text(strings.labTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
-                        Text(strings.simulationDisclaimer, style = MaterialTheme.typography.labelSmall, color = Color(0xFFFFD57A))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(strings.labTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                            Text(strings.simulationDisclaimer, style = MaterialTheme.typography.labelSmall, color = Color(0xFFFFD57A))
+                        }
+                        if (isArabic) {
+                            Spacer(Modifier.size(8.dp))
+                            OutlinedButton(
+                                onClick = onPlayArabicIntro,
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.72f)),
+                                modifier = Modifier.testTag("lab_intro_audio_btn")
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.VolumeUp,
+                                    contentDescription = "استمع للمقدمة",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.size(6.dp))
+                                Text("استمع للمقدمة", maxLines = 1)
+                            }
+                        }
                     }
                 }
             }
@@ -276,6 +309,7 @@ fun VirtualLabScreen(
                 ) {
                     VirtualLab20Workbench(
                         selectedExperiment = selected20Experiment,
+                        savedProgress = state.virtualLabs.find { it.id == selected20Experiment.id },
                         isArabic = isArabic,
                         isDark = isDark,
                         studentName = state.activeStudent?.name ?: state.settings.studentName,
@@ -283,7 +317,8 @@ fun VirtualLabScreen(
                         onSpeakText = onSpeakText,
                         onUpdateLabProgress = onUpdateLab,
                         onCreateLabReport = onCreateLabReport,
-                        onPlayFeedback = onPlayFeedback
+                        onPlayFeedback = onPlayFeedback,
+                        onPlayLabSfx = onPlayLabSfx
                     )
                 }
             } else {
@@ -812,7 +847,6 @@ fun VirtualLabScreen(
                                                         lastMeasuredPh = phOut,
                                                         lastMeasuredPrimary = primOut,
                                                         reactionRunCount = if (done) it.reactionRunCount + 1 else it.reactionRunCount,
-                                                        isCompleted = it.isCompleted || done,
                                                         completedStepsMask = it.completedStepsMask or (1 shl 4)
                                                     )
                                                 }
@@ -833,6 +867,14 @@ fun VirtualLabScreen(
                                         }
                                     }
 
+                                    val canRecordStage5 = lab.safetyAcknowledged && simProgress >= 0.25f
+                                    if (!canRecordStage5) {
+                                        Text(
+                                            text = if (isArabic) "شغّل المحاكاة أولاً (25% على الأقل) لتسجيل قراءات حقيقية." else "Run the simulation first (at least 25%) before recording measurements.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = ChemAmber
+                                        )
+                                    }
                                     OutlinedButton(
                                         onClick = {
                                             val stamp = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
@@ -851,6 +893,7 @@ fun VirtualLabScreen(
                                                 )
                                             }
                                         },
+                                        enabled = canRecordStage5,
                                         modifier = Modifier.fillMaxWidth().testTag("lab_record_obs_btn")
                                     ) {
                                         Icon(Icons.Default.NoteAdd, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1031,6 +1074,19 @@ fun VirtualLabScreen(
                                     modifier = Modifier.fillMaxWidth().testTag("lab_reflection_input")
                                 )
 
+                                val canGenerateInquiryReport = lab.recordedMeasurements.isNotBlank() && lab.studentConclusion.isNotBlank()
+                                if (!canGenerateInquiryReport) {
+                                    Text(
+                                        text = if (isArabic) {
+                                            "لتصدير التقرير: سجّل قياساً فعلياً في المرحلة 5 واكتب استنتاجك في الأعلى."
+                                        } else {
+                                            "To export your lab report: record a real simulation trial in Stage 5 and write your conclusion above."
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ChemAmber
+                                    )
+                                }
+
                                 Button(
                                     onClick = {
                                         val selectedMatNames = lab.selectedMaterials.split("|")
@@ -1060,7 +1116,12 @@ fun VirtualLabScreen(
                                         }
 
                                         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                                        onUpdateLab(activeLabId) { it.copy(completedStepsMask = it.completedStepsMask or (1 shl 7)) }
+                                        onUpdateLab(activeLabId) {
+                                            it.copy(
+                                                completedStepsMask = it.completedStepsMask or (1 shl 7),
+                                                isCompleted = true
+                                            )
+                                        }
                                         onCreateLabReport(
                                             LabReportEntity(
                                                 title = if (isArabic) spec.titleAr else spec.titleEn,
@@ -1095,11 +1156,12 @@ fun VirtualLabScreen(
                                                 }.ifBlank { if (isArabic) "لم يُكتب توقع الطالب بعد." else "No student prediction entered yet." },
                                                 observations = lab.observationNotes.ifBlank { if (isArabic) "لم يسجل الطالب ملاحظات بعد." else "No observations recorded by student yet." },
                                                 results = actualResultsText.ifBlank { if (isArabic) "لم تُسجل قياسات محاكاة بعد." else "No simulation measurements recorded yet." },
-                                                conclusion = lab.studentConclusion.ifBlank { if (isArabic) "لم يكتب الطالب الاستنتاج بعد." else "No student conclusion entered yet." },
+                                                conclusion = lab.studentConclusion,
                                                 analysisQuestions = lab.errorOrImprovement.ifBlank { if (isArabic) "لم تُذكر مصادر الخطأ أو التحسينات بعد." else "No source of error or improvement entered yet." }
                                             )
                                         )
                                     },
+                                    enabled = canGenerateInquiryReport,
                                     modifier = Modifier.fillMaxWidth().testTag("lab_generate_report_btn")
                                 ) {
                                     Icon(Icons.Default.Description, contentDescription = null)

@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Lock
@@ -41,6 +42,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,8 +86,13 @@ fun BadgesCertificatesScreen(
     strings: AppStrings,
     onUpdateStudentName: (String) -> Unit,
     onUpdateTeacherName: (String) -> Unit,
-    onSaveCertificateRecord: (SavedCertificateEntity) -> Unit = {}
+    onSaveCertificateRecord: (SavedCertificateEntity) -> Unit = {},
+    onPlayArabicIntro: () -> Unit = {},
+    onStopAudio: () -> Unit = {}
 ) {
+    DisposableEffect(Unit) {
+        onDispose { onStopAudio() }
+    }
     val isArabic = state.settings.language.isRtl
     val isDark = state.settings.isDarkMode
     val context = LocalContext.current
@@ -176,6 +183,20 @@ fun BadgesCertificatesScreen(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
+                            if (isArabic) {
+                                OutlinedButton(
+                                    onClick = onPlayArabicIntro,
+                                    modifier = Modifier.padding(top = 4.dp).testTag("badges_intro_audio_btn")
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.VolumeUp,
+                                        contentDescription = "استمع للمقدمة",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.size(6.dp))
+                                    Text("استمع للمقدمة", maxLines = 1)
+                                }
+                            }
                         }
                         if (state.settings.confettiEnabled) {
                             OutlinedButton(onClick = { showConfetti = true }) {
@@ -390,6 +411,36 @@ fun BadgesCertificatesScreen(
                         Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(4.dp))
                         Text(strings.sharePdf, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+
+            if (state.savedCertificates.isNotEmpty()) {
+                item {
+                    Text(
+                        text = if (isArabic) "سجل الشهادات الإلكترونية الممنوحة (${state.savedCertificates.size})" else "Earned E-Certificates Vault (${state.savedCertificates.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                items(state.savedCertificates.sortedByDescending { it.issuedAt }, key = { "cert_${it.certificateId}" }) { saved ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth().border(1.dp, cardBorder, MaterialTheme.shapes.medium),
+                        shape = MaterialTheme.shapes.medium,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Default.WorkspacePremium, contentDescription = null, tint = ChemGold, modifier = Modifier.size(28.dp))
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(saved.achievementTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text("${saved.studentName} • ${saved.scoreSummary}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("ID: ${saved.certificateId} • ${saved.dateText}", style = MaterialTheme.typography.labelSmall, fontFamily = JetBrainsMonoFamily, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
                     }
                 }
             }

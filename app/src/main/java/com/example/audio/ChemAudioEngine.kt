@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import android.media.MediaPlayer
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -32,12 +33,55 @@ enum class VoiceDataStatus {
     MISSING_DATA
 }
 
+enum class LabSfxType {
+    GAS_FIZZ,
+    DROP_PLOP,
+    SUCCESS_CHIME,
+    WARNING_BEEP
+}
+
+enum class ArabicIntroClip(
+    val assetPath: String,
+    val transcriptAr: String
+) {
+    WELCOME(
+        assetPath = "audio/ar/welcome_ar.mp3",
+        transcriptAr = "أهلاً بك في عالم الكيمياء! أنا معلم الكيمياء الافتراضي، وسأرافقك في رحلة ممتعة لاكتشاف أسرار المادة والعناصر والتفاعلات الكيميائية. هيا نبدأ رحلة الاكتشاف."
+    ),
+    LESSONS(
+        assetPath = "audio/ar/lessons_intro_ar.mp3",
+        transcriptAr = "مرحباً بك في قسم الدروس التعليمية! اختر الوحدة التي ترغب في تعلمها واستمتع بالشرح والصور والأنشطة التفاعلية، ثم اختبر مدى فهمك."
+    ),
+    LAB(
+        assetPath = "audio/ar/lab_intro_ar.mp3",
+        transcriptAr = "أهلاً بك في المختبر الافتراضي! هنا يمكنك إجراء التجارب الكيميائية بأمان، والتحكم في المتغيرات وملاحظة النتائج، وتسجيل استنتاجاتك مثل العلماء."
+    ),
+    QUIZ(
+        assetPath = "audio/ar/quiz_intro_ar.mp3",
+        transcriptAr = "هل أنت مستعد لاختبار معلوماتك؟ اقرأ كل سؤال بعناية وفكر قبل اختيار الإجابة، وتذكر أن الخطأ فرصة جديدة للتعلم."
+    ),
+    GAMES(
+        assetPath = "audio/ar/games_intro_ar.mp3",
+        transcriptAr = "حان وقت المرح والتحدي! اختر لعبتك المفضلة واستخدم معرفتك بالكيمياء لتجاوز التحديات وجمع النقاط."
+    ),
+    DASHBOARD(
+        assetPath = "audio/ar/dashboard_intro_ar.mp3",
+        transcriptAr = "تابع إنجازاتك التعليمية، واكتشف نقاط قوتك والمهارات التي تحتاج إلى تطويرها. كل خطوة تخطوها تقربك من التميز."
+    ),
+    CERTIFICATE(
+        assetPath = "audio/ar/certificate_ar.mp3",
+        transcriptAr = "مبارك لك هذا الإنجاز الرائع! لقد أكملت متطلبات الحصول على هذه الشهادة بنجاح. استمر في التعلم والاكتشاف فأنت عالم كيمياء المستقبل."
+    )
+}
+
 class ChemAudioEngine(context: Context) {
     private val appContext = context.applicationContext
     private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private var tts: TextToSpeech? = null
+    private var assetPlayer: MediaPlayer? = null
+    private var lastAssetClip: ArabicIntroClip? = null
     private val _isTtsReady = MutableStateFlow(false)
     val isTtsReady: StateFlow<Boolean> = _isTtsReady.asStateFlow()
 
@@ -56,6 +100,9 @@ class ChemAudioEngine(context: Context) {
     // Kept passive for Settings inspection only; never triggers intrusive dialogs during reading
     private val _missingArabicAlert = MutableStateFlow(false)
     val missingArabicAlert: StateFlow<Boolean> = _missingArabicAlert.asStateFlow()
+
+    private val _activeTranscript = MutableStateFlow("")
+    val activeTranscript: StateFlow<String> = _activeTranscript.asStateFlow()
 
     private var lastSpokenText: String = ""
     private var lastWasArabic: Boolean = false
@@ -82,19 +129,24 @@ class ChemAudioEngine(context: Context) {
                     }
 
                     override fun onDone(utteranceId: String?) {
-                        _isSpeaking.value = false
-                        _isPaused.value = false
+                        if (assetPlayer == null) {
+                            _isSpeaking.value = false
+                            _isPaused.value = false
+                            _activeTranscript.value = ""
+                        }
                     }
 
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
                         _isSpeaking.value = false
                         _isPaused.value = false
+                        _activeTranscript.value = ""
                     }
 
                     override fun onError(utteranceId: String?, errorCode: Int) {
                         _isSpeaking.value = false
                         _isPaused.value = false
+                        _activeTranscript.value = ""
                     }
                 })
             } else {
@@ -186,6 +238,8 @@ class ChemAudioEngine(context: Context) {
 
         if (voiceMuted && _isSpeaking.value) {
             stopSpeaking()
+        } else {
+            runCatching { assetPlayer?.setVolume(lastVoiceVol, lastVoiceVol) }
         }
         syncAmbientMusicState()
     }
@@ -222,6 +276,8 @@ class ChemAudioEngine(context: Context) {
 
         // Guarantee single-channel non-overlapping playback
         engine.stop()
+        stopAssetPlayer()
+        lastAssetClip = null
 
         val useArabic = when (voiceLanguagePref) {
             VoiceLanguagePref.ARABIC -> true
@@ -253,6 +309,7 @@ class ChemAudioEngine(context: Context) {
 
         val prepared = prepareNarrationText(text, isArabic = useArabic)
         lastSpokenText = text
+        _activeTranscript.value = text.trim()
         lastWasArabic = useArabic
         lastRate = speechRate.coerceIn(0.65f, 1.35f)
         lastVoiceVol = voiceVolume.coerceIn(0f, 1f)
@@ -268,17 +325,92 @@ class ChemAudioEngine(context: Context) {
         engine.speak(prepared, TextToSpeech.QUEUE_FLUSH, params, "chem_${System.currentTimeMillis()}")
     }
 
+    fun playArabicClip(clip: ArabicIntroClip, voiceVolume: Float) {
+        val vol = voiceVolume.coerceIn(0f, 1f)
+        if (voiceMuted || vol <= 0.01f || isDeviceSilent()) return
+
+        // Stop any active TTS or previous recording before starting the new clip
+        tts?.stop()
+        stopAssetPlayer()
+        lastVoiceVol = vol
+        lastSpokenText = ""
+        lastWasArabic = true
+        lastAssetClip = clip
+
+        runCatching {
+            val player = MediaPlayer()
+            player.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            appContext.assets.openFd(clip.assetPath).use { afd ->
+                player.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+            }
+            player.prepare()
+            player.setVolume(vol, vol)
+            player.setOnCompletionListener { mp ->
+                if (assetPlayer === mp) {
+                    stopAssetPlayer()
+                    _isSpeaking.value = false
+                    _isPaused.value = false
+                    _activeTranscript.value = ""
+                }
+            }
+            player.setOnErrorListener { mp, _, _ ->
+                if (assetPlayer === mp) {
+                    stopAssetPlayer()
+                    _isSpeaking.value = false
+                    _isPaused.value = false
+                    _activeTranscript.value = ""
+                }
+                true
+            }
+            assetPlayer = player
+            _activeTranscript.value = clip.transcriptAr
+            _isSpeaking.value = true
+            _isPaused.value = false
+            player.start()
+        }.onFailure {
+            stopAssetPlayer()
+            // TTS serves strictly as fallback if bundled MP3 asset fails to open
+            speak(
+                text = clip.transcriptAr,
+                uiArabic = true,
+                voiceLanguagePref = VoiceLanguagePref.ARABIC,
+                speechRate = lastRate,
+                voiceVolume = vol
+            )
+        }
+    }
+
     fun previewEnglishVoice(speechRate: Float, voiceVolume: Float) {
-        val sample = "Welcome to Chemistry Universe with Teacher Omar. Let's explore atoms, titration, and reactions together!"
+        val sample = "Welcome to Chemistry Universe, prepared by Mrs. Israa Abu Saada. Let's explore atoms, titration, and reactions together!"
         speak(sample, uiArabic = false, voiceLanguagePref = VoiceLanguagePref.ENGLISH, speechRate = speechRate, voiceVolume = voiceVolume)
     }
 
     fun previewArabicVoice(speechRate: Float, voiceVolume: Float) {
-        val sample = "مَرْحَباً بِكُمْ فِي عَالَمِ الكِيمْيَاءِ مَعَ المُعَلِّمِ عُمَر، هَيَّا نَسْتَكْشِفُ مَعاً التَّفَاعُلَاتِ الكِيمْيَائِيَّةَ بِهُدُوءٍ وَوُضُوحٍ."
-        speak(sample, uiArabic = true, voiceLanguagePref = VoiceLanguagePref.ARABIC, speechRate = speechRate, voiceVolume = voiceVolume)
+        lastRate = speechRate.coerceIn(0.65f, 1.35f)
+        playArabicClip(ArabicIntroClip.WELCOME, voiceVolume)
     }
 
     fun pauseOrResumeSpeaking() {
+        val mp = assetPlayer
+        if (mp != null) {
+            runCatching {
+                if (_isSpeaking.value && mp.isPlaying) {
+                    mp.pause()
+                    _isSpeaking.value = false
+                    _isPaused.value = true
+                } else if (_isPaused.value) {
+                    mp.start()
+                    _isSpeaking.value = true
+                    _isPaused.value = false
+                }
+            }
+            return
+        }
         if (_isSpeaking.value) {
             tts?.stop()
             _isSpeaking.value = false
@@ -289,6 +421,12 @@ class ChemAudioEngine(context: Context) {
     }
 
     fun replayLast() {
+        lastAssetClip?.let { clip ->
+            if (lastSpokenText.isBlank()) {
+                playArabicClip(clip, lastVoiceVol)
+                return
+            }
+        }
         if (lastSpokenText.isBlank()) return
         val pref = if (lastWasArabic) VoiceLanguagePref.ARABIC else VoiceLanguagePref.ENGLISH
         speak(lastSpokenText, lastWasArabic, pref, lastRate, lastVoiceVol)
@@ -446,56 +584,110 @@ class ChemAudioEngine(context: Context) {
         }
     }
 
-    fun stopSpeaking() {
-        tts?.stop()
-        _isSpeaking.value = false
-        _isPaused.value = false
+    private fun stopAssetPlayer() {
+        val mp = assetPlayer ?: return
+        assetPlayer = null
+        runCatching {
+            if (mp.isPlaying) mp.stop()
+        }
+        runCatching { mp.reset() }
+        runCatching { mp.release() }
     }
 
-    fun playSfx(isSuccess: Boolean) {
+    fun stopSpeaking() {
+        tts?.stop()
+        stopAssetPlayer()
+        _isSpeaking.value = false
+        _isPaused.value = false
+        _activeTranscript.value = ""
+    }
+
+    fun playLabSfx(type: LabSfxType) {
         if (sfxMuted || sfxVolume <= 0.01f || isDeviceSilent()) return
         scope.launch {
             val sampleRate = 22050
-            val notes = if (isSuccess) doubleArrayOf(523.25, 659.25, 783.99) else doubleArrayOf(392.0, 349.23)
-            val noteSamples = (sampleRate * 0.11).toInt()
-            val totalSamples = noteSamples * notes.size
-            val pcm = ShortArray(totalSamples)
             val amp = (sfxVolume * 0.25f).coerceIn(0f, 0.28f)
-
-            for (n in notes.indices) {
-                val freq = notes[n]
-                for (i in 0 until noteSamples) {
-                    val t = i.toDouble() / sampleRate
-                    val env = exp(-t * 10.0)
-                    val sample = (sin(2.0 * PI * freq * t) * env * amp * Short.MAX_VALUE).toInt()
-                        .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-                    pcm[n * noteSamples + i] = sample.toShort()
+            val pcm: ShortArray = when (type) {
+                LabSfxType.DROP_PLOP -> {
+                    val samples = (sampleRate * 0.11).toInt()
+                    ShortArray(samples) { i ->
+                        val frac = i.toDouble() / samples
+                        val freq = 920.0 - 520.0 * frac
+                        val t = i.toDouble() / sampleRate
+                        val env = exp(-t * 24.0)
+                        (sin(2.0 * PI * freq * t) * env * amp * Short.MAX_VALUE).toInt()
+                            .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+                    }
+                }
+                LabSfxType.GAS_FIZZ -> {
+                    val samples = (sampleRate * 0.36).toInt()
+                    var seed = 1337
+                    ShortArray(samples) { i ->
+                        seed = (seed * 1103515245 + 12345) and 0x7fffffff
+                        val noise = ((seed % 2000) - 1000) / 1000.0
+                        val t = i.toDouble() / sampleRate
+                        val env = sin(PI * i / samples).coerceIn(0.0, 1.0)
+                        val pop = sin(2.0 * PI * (680.0 + (i % 7) * 90.0) * t) * 0.25
+                        ((noise * 0.45 + pop) * env * amp * 0.65 * Short.MAX_VALUE).toInt()
+                            .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+                    }
+                }
+                LabSfxType.SUCCESS_CHIME -> {
+                    val notes = doubleArrayOf(523.25, 659.25, 783.99)
+                    val noteSamples = (sampleRate * 0.11).toInt()
+                    ShortArray(noteSamples * notes.size) { idx ->
+                        val n = idx / noteSamples
+                        val i = idx % noteSamples
+                        val t = i.toDouble() / sampleRate
+                        val env = exp(-t * 10.0)
+                        (sin(2.0 * PI * notes[n] * t) * env * amp * Short.MAX_VALUE).toInt()
+                            .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+                    }
+                }
+                LabSfxType.WARNING_BEEP -> {
+                    val notes = doubleArrayOf(349.23, 277.18)
+                    val noteSamples = (sampleRate * 0.12).toInt()
+                    ShortArray(noteSamples * notes.size) { idx ->
+                        val n = idx / noteSamples
+                        val i = idx % noteSamples
+                        val t = i.toDouble() / sampleRate
+                        val env = exp(-t * 9.0)
+                        (sin(2.0 * PI * notes[n] * t) * env * amp * Short.MAX_VALUE).toInt()
+                            .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+                    }
                 }
             }
+            writeStaticTrack(pcm, sampleRate, (pcm.size * 1000L / sampleRate) + 90L)
+        }
+    }
 
-            runCatching {
-                val track = AudioTrack.Builder()
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build()
-                    )
-                    .setAudioFormat(
-                        AudioFormat.Builder()
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(sampleRate)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build()
-                    )
-                    .setBufferSizeInBytes(totalSamples * 2)
-                    .setTransferMode(AudioTrack.MODE_STATIC)
-                    .build()
-                track.write(pcm, 0, totalSamples)
-                track.play()
-                delay(400)
-                track.release()
-            }
+    fun playSfx(isSuccess: Boolean) {
+        playLabSfx(if (isSuccess) LabSfxType.SUCCESS_CHIME else LabSfxType.WARNING_BEEP)
+    }
+
+    private suspend fun writeStaticTrack(pcm: ShortArray, sampleRate: Int, waitMs: Long) {
+        runCatching {
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(sampleRate)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setBufferSizeInBytes(pcm.size * 2)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .build()
+            track.write(pcm, 0, pcm.size)
+            track.play()
+            delay(waitMs)
+            track.release()
         }
     }
 
@@ -582,6 +774,7 @@ class ChemAudioEngine(context: Context) {
 
     fun release() {
         stopAmbientMusic()
+        stopAssetPlayer()
         tts?.stop()
         tts?.shutdown()
         tts = null

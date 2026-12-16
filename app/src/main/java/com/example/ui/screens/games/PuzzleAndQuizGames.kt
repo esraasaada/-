@@ -127,6 +127,7 @@ fun MemoryCardsGameView(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EscapeRoomGameView(
     isArabic: Boolean,
@@ -135,22 +136,101 @@ fun EscapeRoomGameView(
     onFinishGame: (Int, Int) -> Unit,
     onPlayFeedback: (Boolean) -> Unit
 ) {
-    data class VaultLock(val titleEn: String, val titleAr: String, val clueEn: String, val clueAr: String, val accepted: List<String>, val hintEn: String, val hintAr: String)
+    data class VaultLock(
+        val roomTagEn: String,
+        val roomTagAr: String,
+        val titleEn: String,
+        val titleAr: String,
+        val clueEn: String,
+        val clueAr: String,
+        val labNoteEn: String,
+        val labNoteAr: String,
+        val accepted: List<String>,
+        val quickChoices: List<String>,
+        val hintEn: String,
+        val hintAr: String,
+        val explainEn: String,
+        val explainAr: String
+    )
     val locks = remember(difficulty) {
-        val all = listOf(
-            VaultLock("Lock 1: Periodic Vault", "القفل 1: خزنة الجدول الدوري", "Enter the atomic number Z of Carbon (key to all organic chemistry).", "أدخل العدد الذري Z للكربون (أساس الكيمياء العضوية).", listOf("6"), "Carbon sits in Group 14, Period 2.", "يقع الكربون في الدورة 2 المجموعة 14."),
-            VaultLock("Lock 2: Valence Code", "القفل 2: رمز التكافؤ", "How many electrons are in a filled neutral Oxygen outer shell (2s² 2p⁴)?", "كم عدد إلكترونات التكافؤ في الغلاف الخارجي للأكسجين؟", listOf("6"), "Count s + p electrons in shell n = 2.", "اجمع إلكترونات 2s و 2p."),
-            VaultLock("Lock 3: Neutralization Seal", "القفل 3: ختم التعادل", "What is the exact pH of pure neutral water at 25 °C?", "ما قيمة الرقم الهيدروجيني pH للماء النقي المتعادل؟", listOf("7", "7.0"), "Midpoint of the 0–14 pH scale.", "المنتصف تماماً على مقياس 0–14."),
-            VaultLock("Lock 4: Stoichiometry Master", "القفل 4: بوابة الكتلة المولية", "Enter the Molar Mass (integer g/mol) of CO₂ (C=12, O=16).", "أدخل الكتلة المولية الصحيحة لثاني أكسيد الكربون CO₂ (C=12, O=16).", listOf("44", "44.0"), "12 + 2 × 16 = ?", "12 + 2 × 16 = ؟"),
-            VaultLock("Lock 5: Gas Piston Lock", "القفل 5: قفل الغاز", "Compress 4.0 L gas at 1.0 atm to 2.0 L at constant T. Enter P₂ (atm):", "اضغط 4.0 لتر عند 1.0 atm إلى 2.0 لتر. أدخل الضغط النهائي P₂:", listOf("2", "2.0"), "Boyle's Law P₁V₁ = P₂V₂.", "قانون بويل: 1 × 4 = P₂ × 2."),
-            VaultLock("Lock 6: Kelvin Gate", "القفل 6: بوابة كلفن", "Convert 27 °C to Kelvin temperature (just the integer number):", "حوّل 27 درجة مئوية إلى كلفن (اكتب الرقم فقط):", listOf("300", "300k"), "T(K) = °C + 273.", "27 + 273 = ؟")
+        val core4 = listOf(
+            VaultLock(
+                "Room 1 • Periodic Table", "الغرفة 1 • الجدول الدوري",
+                "Lock 1: Periodic Vault", "القفل 1: خزنة الجدول الدوري",
+                "Enter the atomic number Z of Carbon (key to all organic chemistry).",
+                "أدخل العدد الذري Z للكربون (أساس الكيمياء العضوية).",
+                "Lab Note: Period 2, Group 14 nonmetal.",
+                "ملاحظة مخبرية: لافلز في الدورة 2 والمجموعة 14.",
+                listOf("6"), listOf("4", "6", "12", "14"),
+                "Carbon sits in Group 14, Period 2.", "يقع الكربون في الدورة 2 المجموعة 14.",
+                "Carbon has Z = 6 protons and 4 valence electrons.", "يحتوي الكربون على 6 بروتونات و4 إلكترونات تكافؤ."
+            ),
+            VaultLock(
+                "Room 2 • Valence & Bonding", "الغرفة 2 • التكافؤ والروابط",
+                "Lock 2: Valence Code", "القفل 2: رمز التكافؤ",
+                "How many electrons occupy a neutral Oxygen atom's outer valence shell (2s² 2p⁴)?",
+                "كم عدد إلكترونات التكافؤ في الغلاف الخارجي للأكسجين (2s² 2p⁴)؟",
+                "Lab Note: Count outer shell n = 2 electrons (2 + 4).",
+                "ملاحظة مخبرية: اجمع إلكترونات المدار الثاني (2 + 4).",
+                listOf("6"), listOf("2", "4", "6", "8"),
+                "Count s + p electrons in shell n = 2.", "اجمع إلكترونات 2s و 2p.",
+                "Oxygen has 6 valence electrons, so it needs 2 more for an octet!", "يمتلك الأكسجين 6 إلكترونات تكافؤ ويحتاج إلكترونين للاستقرار."
+            ),
+            VaultLock(
+                "Room 3 • Mole Lab", "الغرفة 3 • مختبر المول",
+                "Lock 3: Stoichiometry Gate", "القفل 3: بوابة الكتلة المولية",
+                "Enter the Molar Mass (g/mol) of CO₂ (C = 12, O = 16).",
+                "أدخل الكتلة المولية الصحيحة لثاني أكسيد الكربون CO₂ (C=12, O=16).",
+                "Lab Note: 1 mol C + 2 mol O atoms.",
+                "ملاحظة مخبرية: كتلة ذرة كربون + ذرتي أكسجين.",
+                listOf("44", "44.0"), listOf("28", "32", "44", "48"),
+                "12 + 2 × 16 = ?", "12 + 2 × 16 = ؟",
+                "M(CO₂) = 12 + 32 = 44 g/mol.", "الكتلة المولية لثاني أكسيد الكربون تساوي 44 جم/مول."
+            ),
+            VaultLock(
+                "Room 4 • Acid-Base Vault", "الغرفة 4 • خزنة الأحماض والقواعد",
+                "Lock 4: Neutralization Seal", "القفل 4: ختم التعادل النهائي",
+                "Enter the exact pH of pure neutral water at 25 °C to open the final vault door!",
+                "أدخل قيمة الرقم الهيدروجيني pH للماء النقي المتعادل لفتح الباب النهائي!",
+                "Lab Note: [H⁺] = [OH⁻] = 10⁻⁷ M.",
+                "ملاحظة مخبرية: يتساوى تركيز أيونات الهيدروجين والهيدروكسيد.",
+                listOf("7", "7.0"), listOf("1", "5", "7", "14"),
+                "Midpoint of the 0–14 pH scale.", "المنتصف تماماً على مقياس 0–14.",
+                "Pure neutral water sits at pH = 7.0!", "الماء النقي المتعادل قيمته pH = 7.0 دائماً."
+            )
         )
-        val count = when (difficulty) { GameDifficulty.EASY -> 3; GameDifficulty.MEDIUM -> 4; GameDifficulty.HARD -> 6 }
-        all.take(count)
+        val bonusHard = listOf(
+            VaultLock(
+                "Room 5 • Gas Piston", "الغرفة 5 • مكبس الغاز",
+                "Lock 5: Gas Piston Lock", "القفل 5: قفل الغاز",
+                "Compress 4.0 L gas at 1.0 atm to 2.0 L at constant T. Enter P₂ (atm):",
+                "اضغط 4.0 لتر عند 1.0 atm إلى 2.0 لتر. أدخل الضغط النهائي P₂:",
+                "Lab Note: Boyle's Law P₁V₁ = P₂V₂.",
+                "ملاحظة مخبرية: العلاقة عكسية بين الضغط والحجم.",
+                listOf("2", "2.0"), listOf("0.5", "1", "2", "4"),
+                "1 × 4 = P₂ × 2.", "1 × 4 = P₂ × 2.",
+                "Halving volume doubles pressure to 2.0 atm.", "تقليص الحجم للنصف يضاعف الضغط إلى 2.0 atm."
+            ),
+            VaultLock(
+                "Room 6 • Thermodynamics", "الغرفة 6 • الديناميكا الحرارية",
+                "Lock 6: Kelvin Exit", "القفل 6: مخرج كلفن",
+                "Convert 27 °C to Kelvin temperature (integer only):",
+                "حوّل 27 درجة مئوية إلى كلفن (الرقم فقط):",
+                "Lab Note: T(K) = T(°C) + 273.",
+                "ملاحظة مخبرية: أضف 273 إلى الدرجة المئوية.",
+                listOf("300", "300k"), listOf("246", "273", "300", "327"),
+                "27 + 273 = ?", "27 + 273 = ؟",
+                "27 °C equals 300 K.", "27 درجة مئوية تعادل 300 كلفن."
+            )
+        )
+        if (difficulty == GameDifficulty.HARD) core4 + bonusHard else core4
     }
     var lockIdx by remember(difficulty) { mutableIntStateOf(0) }
     var answerInput by remember(lockIdx, difficulty) { mutableStateOf("") }
     var showHint by remember(lockIdx, difficulty) { mutableStateOf(false) }
+    var showClueNote by remember(lockIdx, difficulty) { mutableStateOf(false) }
+    var unlockFeedback by remember(lockIdx, difficulty) { mutableStateOf<String?>(null) }
+    var wrongError by remember(lockIdx, difficulty) { mutableStateOf(false) }
     var score by remember(difficulty) { mutableIntStateOf(0) }
     val cur = locks[lockIdx]
     val maxScore = locks.size * 25 * difficulty.multiplier
@@ -164,17 +244,34 @@ fun EscapeRoomGameView(
                     tint = if (i < lockIdx) ChemEmerald else MaterialTheme.colorScheme.primary
                 )
             }
-            Text("(${lockIdx + 1}/${locks.size})", fontFamily = JetBrainsMonoFamily, fontWeight = FontWeight.Bold)
+            Text(
+                "${if (isArabic) cur.roomTagAr else cur.roomTagEn} (${lockIdx + 1}/${locks.size})",
+                fontFamily = JetBrainsMonoFamily,
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.labelMedium
+            )
         }
         Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(if (isArabic) cur.titleAr else cur.titleEn, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(if (isArabic) cur.clueAr else cur.clueEn, style = MaterialTheme.typography.bodyLarge)
+                OutlinedButton(onClick = { showClueNote = !showClueNote }) {
+                    Text(if (showClueNote) (if (isArabic) cur.labNoteAr else cur.labNoteEn) else (if (isArabic) "فحص الدليل المخبري" else "Inspect Lab Clue"))
+                }
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            cur.quickChoices.forEach { ch ->
+                FilterChip(
+                    selected = answerInput.trim().equals(ch, ignoreCase = true),
+                    onClick = { answerInput = ch; wrongError = false },
+                    label = { Text(ch, fontFamily = JetBrainsMonoFamily) }
+                )
             }
         }
         OutlinedTextField(
             value = answerInput,
-            onValueChange = { answerInput = it },
+            onValueChange = { answerInput = it; wrongError = false },
             label = { Text(if (isArabic) "أدخل رمز القفل" else "Enter Vault Code") },
             modifier = Modifier.fillMaxWidth()
         )
@@ -183,20 +280,49 @@ fun EscapeRoomGameView(
                 Text(if (isArabic) cur.hintAr else cur.hintEn, modifier = Modifier.padding(10.dp), style = MaterialTheme.typography.bodySmall)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { showHint = true }) { Text(if (isArabic) "تلميح" else "Hint") }
-            Button(
-                onClick = {
-                    val clean = answerInput.trim().lowercase()
-                    if (clean in cur.accepted) {
-                        score += 25 * difficulty.multiplier
-                        onPlayFeedback(true)
-                        onScoreProgress(score, maxScore)
-                        if (lockIdx < locks.lastIndex) lockIdx++ else onFinishGame(score, maxScore)
-                    } else onPlayFeedback(false)
-                },
-                modifier = Modifier.weight(1f)
-            ) { Text(if (isArabic) "افتح القفل" else "Unlock Door") }
+        if (wrongError) {
+            Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.small) {
+                Text(
+                    if (isArabic) "رمز خاطئ! افحص الدليل المخبري أو التلميح." else "Incorrect code! Inspect the lab clue or reveal a hint.",
+                    modifier = Modifier.padding(10.dp),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+        unlockFeedback?.let { msg ->
+            Surface(color = ChemEmerald.copy(alpha = 0.16f), shape = MaterialTheme.shapes.small) {
+                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(msg, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = ChemEmerald)
+                    Button(
+                        onClick = {
+                            if (lockIdx < locks.lastIndex) lockIdx++ else onFinishGame(score, maxScore)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (lockIdx < locks.lastIndex) (if (isArabic) "انتقل للغرفة التالية" else "Enter Next Room") else (if (isArabic) "فتح باب الخروج!" else "Escape Vault!"))
+                    }
+                }
+            }
+        }
+        if (unlockFeedback == null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { showHint = true }) { Text(if (isArabic) "تلميح" else "Hint") }
+                Button(
+                    onClick = {
+                        val clean = answerInput.trim().lowercase()
+                        if (clean in cur.accepted) {
+                            score += 25 * difficulty.multiplier
+                            onPlayFeedback(true)
+                            onScoreProgress(score, maxScore)
+                            unlockFeedback = if (isArabic) "تم فتح القفل ✓ — ${cur.explainAr}" else "Unlocked ✓ — ${cur.explainEn}"
+                        } else {
+                            wrongError = true
+                            onPlayFeedback(false)
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text(if (isArabic) "افتح القفل" else "Unlock Door") }
+            }
         }
     }
 }
@@ -325,7 +451,7 @@ fun ChemMillionaireGameView(
                 },
                 enabled = !usedCoach,
                 modifier = Modifier.weight(1f)
-            ) { Text(if (isArabic) "اسأل أ. عمر" else "Ask Mr. Omar") }
+            ) { Text(if (isArabic) "اسأل المعلمة إسراء" else "Ask Mrs. Israa") }
         }
 
         Card(

@@ -4,11 +4,14 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,6 +26,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Home
@@ -30,10 +34,14 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MusicOff
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material3.Surface
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -83,6 +91,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.audio.ArabicIntroClip
 import com.example.ui.ChemViewModel
 import com.example.ui.components.AnimatedMoleculeBackdrop
 import com.example.ui.i18n.stringsFor
@@ -206,8 +215,16 @@ fun ChemistryUniverseApp(viewModel: ChemViewModel = viewModel()) {
                     strings = strings,
                     onToggleLanguage = viewModel::toggleLanguage,
                     onToggleTheme = { viewModel.setDarkMode(!state.settings.isDarkMode) },
-                    onEnterStudent = { viewModel.completeOnboarding(asTeacher = false) },
-                    onEnterTeacher = { viewModel.completeOnboarding(asTeacher = true) }
+                    onEnterStudent = {
+                        viewModel.stopAudio()
+                        viewModel.completeOnboarding(asTeacher = false)
+                    },
+                    onEnterTeacher = {
+                        viewModel.stopAudio()
+                        viewModel.completeOnboarding(asTeacher = true)
+                    },
+                    onPlayArabicWelcome = { viewModel.playArabicClip(ArabicIntroClip.WELCOME) },
+                    onStopAudio = viewModel::stopAudio
                 )
                 return@ChemUniverseTheme
             }
@@ -390,6 +407,10 @@ fun ChemistryUniverseApp(viewModel: ChemViewModel = viewModel()) {
                                                     viewModel.setUnitFilter(unitId)
                                                     navigateTopTab(ChemRoutes.LEARN)
                                                 },
+                                                onOpenLesson = { lessonId ->
+                                                    viewModel.requestOpenLesson(lessonId)
+                                                    navigateTopTab(ChemRoutes.LEARN)
+                                                },
                                                 onNavigateLab = { navigateTopTab(ChemRoutes.LAB) },
                                                 onNavigateQuiz = {
                                                     quizUnitScope = "all"
@@ -411,7 +432,9 @@ fun ChemistryUniverseApp(viewModel: ChemViewModel = viewModel()) {
                                                 onNavigateSettings = { navController.navigate(ChemRoutes.SETTINGS) },
                                                 onSpeakText = viewModel::speakText,
                                                 onAnswerDailyChallenge = viewModel::logDailyChallenge,
-                                                onRefreshConnectivity = { viewModel.refreshConnectivity() }
+                                                onRefreshConnectivity = { viewModel.refreshConnectivity() },
+                                                onPlayArabicWelcome = { viewModel.playArabicClip(ArabicIntroClip.WELCOME) },
+                                                onStopAudio = viewModel::stopAudio
                                             )
                                         }
                                         composable(ChemRoutes.LEARN) {
@@ -436,7 +459,9 @@ fun ChemistryUniverseApp(viewModel: ChemViewModel = viewModel()) {
                                                     quizUnitScope = unitId
                                                     navigateTopTab(ChemRoutes.QUIZ)
                                                 },
-                                                onOpenCertificates = { navController.navigate(ChemRoutes.BADGES) }
+                                                onOpenCertificates = { navController.navigate(ChemRoutes.BADGES) },
+                                                onConsumePendingLesson = viewModel::consumePendingLesson,
+                                                onPlayArabicIntro = { viewModel.playArabicClip(ArabicIntroClip.LESSONS) }
                                             )
                                         }
                                         composable(ChemRoutes.LAB) {
@@ -450,7 +475,10 @@ fun ChemistryUniverseApp(viewModel: ChemViewModel = viewModel()) {
                                                     navController.navigate(ChemRoutes.REPORTS)
                                                 },
                                                 onSpeakText = viewModel::speakText,
-                                                onPlayFeedback = viewModel::playFeedback
+                                                onPlayFeedback = viewModel::playFeedback,
+                                                onPlayLabSfx = viewModel::playLabSfx,
+                                                onPlayArabicIntro = { viewModel.playArabicClip(ArabicIntroClip.LAB) },
+                                                onStopAudio = viewModel::stopAudio
                                             )
                                         }
                                         composable(ChemRoutes.QUIZ) {
@@ -466,7 +494,15 @@ fun ChemistryUniverseApp(viewModel: ChemViewModel = viewModel()) {
                                                 onOpenUnit = { unitId ->
                                                     viewModel.setUnitFilter(unitId)
                                                     navigateTopTab(ChemRoutes.LEARN)
-                                                }
+                                                },
+                                                onOpenLesson = { lessonId ->
+                                                    viewModel.requestOpenLesson(lessonId)
+                                                    navigateTopTab(ChemRoutes.LEARN)
+                                                },
+                                                onAwardCertificate = viewModel::saveCertificateRecord,
+                                                onOpenBadges = { navController.navigate(ChemRoutes.BADGES) },
+                                                onPlayArabicIntro = { viewModel.playArabicClip(ArabicIntroClip.QUIZ) },
+                                                onStopAudio = viewModel::stopAudio
                                             )
                                         }
                                         composable(ChemRoutes.MORE) {
@@ -494,7 +530,9 @@ fun ChemistryUniverseApp(viewModel: ChemViewModel = viewModel()) {
                                                 state = state,
                                                 onRecordGameScore = viewModel::recordGameScore,
                                                 onSpeakText = viewModel::speakText,
-                                                onPlayFeedback = viewModel::playFeedback
+                                                onPlayFeedback = viewModel::playFeedback,
+                                                onPlayArabicIntro = { viewModel.playArabicClip(ArabicIntroClip.GAMES) },
+                                                onStopAudio = viewModel::stopAudio
                                             )
                                         }
                                         composable(ChemRoutes.AI_TEACHER) {
@@ -526,10 +564,16 @@ fun ChemistryUniverseApp(viewModel: ChemViewModel = viewModel()) {
                                                     viewModel.setUnitFilter(unitId)
                                                     navigateTopTab(ChemRoutes.LEARN)
                                                 },
+                                                onOpenLesson = { lessonId ->
+                                                    viewModel.requestOpenLesson(lessonId)
+                                                    navigateTopTab(ChemRoutes.LEARN)
+                                                },
                                                 onOpenAiTeacher = { navController.navigate(ChemRoutes.AI_TEACHER) },
                                                 onSaveCloudSyncConfig = viewModel::setCloudSyncConfig,
                                                 onPushCloudSync = viewModel::syncPushToCloud,
-                                                onPullCloudSync = viewModel::syncPullFromCloud
+                                                onPullCloudSync = viewModel::syncPullFromCloud,
+                                                onPlayArabicIntro = { viewModel.playArabicClip(ArabicIntroClip.DASHBOARD) },
+                                                onStopAudio = viewModel::stopAudio
                                             )
                                         }
                                         composable(ChemRoutes.REPORTS) {
@@ -547,7 +591,9 @@ fun ChemistryUniverseApp(viewModel: ChemViewModel = viewModel()) {
                                                 strings = strings,
                                                 onUpdateStudentName = viewModel::setStudentName,
                                                 onUpdateTeacherName = viewModel::setTeacherName,
-                                                onSaveCertificateRecord = viewModel::saveCertificateRecord
+                                                onSaveCertificateRecord = viewModel::saveCertificateRecord,
+                                                onPlayArabicIntro = { viewModel.playArabicClip(ArabicIntroClip.CERTIFICATE) },
+                                                onStopAudio = viewModel::stopAudio
                                             )
                                         }
                                         composable(ChemRoutes.TEACHER) {
@@ -620,6 +666,66 @@ fun ChemistryUniverseApp(viewModel: ChemViewModel = viewModel()) {
                                                 onSetTeacherLockEnabled = viewModel::setTeacherLockEnabled,
                                                 onSetTeacherPinCode = viewModel::setTeacherPinCode
                                             )
+                                        }
+                                    }
+                                    // Live Voice Transcript Bar while speaking or paused
+                                    androidx.compose.animation.AnimatedVisibility(
+                                        visible = (state.isSpeaking || state.isAudioPaused) && state.currentTranscript.isNotBlank(),
+                                        enter = fadeIn() + slideInVertically { it / 2 },
+                                        exit = fadeOut() + slideOutVertically { it / 2 },
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                                    ) {
+                                        Surface(
+                                            shape = MaterialTheme.shapes.medium,
+                                            tonalElevation = 6.dp,
+                                            shadowElevation = 6.dp,
+                                            color = MaterialTheme.colorScheme.inverseSurface,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("live_voice_transcript_pill")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.inversePrimary,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Text(
+                                                    text = state.currentTranscript,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                IconButton(
+                                                    onClick = viewModel::pauseOrResumeAudio,
+                                                    modifier = Modifier.size(36.dp).testTag("transcript_pause_btn")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (state.isAudioPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                                                        contentDescription = if (state.isAudioPaused) "Resume" else "Pause",
+                                                        tint = MaterialTheme.colorScheme.inversePrimary
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = viewModel::stopAudio,
+                                                    modifier = Modifier.size(36.dp).testTag("transcript_stop_btn")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Stop,
+                                                        contentDescription = "Stop",
+                                                        tint = MaterialTheme.colorScheme.errorContainer
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }

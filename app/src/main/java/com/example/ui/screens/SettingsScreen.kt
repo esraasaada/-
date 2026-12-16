@@ -259,7 +259,14 @@ fun SettingsScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Default.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Text(strings.backgroundMusic, fontWeight = FontWeight.Bold)
+                            Column {
+                                Text(strings.backgroundMusic, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = if (isArabic) "أصوات خلفية هادئة للمختبر (متوقفة افتراضياً)" else "Subtle lab ambient audio (off by default)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                         Switch(
                             checked = !s.musicMuted,
@@ -483,7 +490,8 @@ fun SettingsScreen(
 
         // Cloud Classroom Sync & Gemini Cloud AI Controls
         item {
-            val geminiReady = remember { GeminiChemClient.isApiKeyConfigured() }
+            val geminiReady = remember { GeminiChemClient.isCloudAiReady() }
+            val proxyReady = remember { GeminiChemClient.isProxyConfigured() }
             Card(
                 modifier = Modifier.border(1.dp, cardBorder, MaterialTheme.shapes.medium),
                 shape = MaterialTheme.shapes.medium,
@@ -492,12 +500,12 @@ fun SettingsScreen(
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(if (isArabic) "الذكاء الاصطناعي السحابي Gemini" else "Gemini Cloud AI Tutor", fontWeight = FontWeight.Bold)
+                            Text(if (isArabic) "الذكاء الاصطناعي السحابي (وكيل آمن)" else "Cloud AI Tutor (Secure Proxy / Gemini)", fontWeight = FontWeight.Bold)
                             Text(
-                                text = if (geminiReady) {
-                                    if (isArabic) "مفتاح Gemini مهيأ في BuildConfig ✓" else "Gemini API key configured via BuildConfig ✓"
-                                } else {
-                                    if (isArabic) "أضف GEMINI_API_KEY في Secrets للتفعيل السحابي (يعمل محلياً بدون نت)" else "Add GEMINI_API_KEY in AI Studio Secrets for cloud AI (works offline locally)"
+                                text = when {
+                                    proxyReady -> if (isArabic) "وكيل HTTPS آمن مفعّل بدون تخزين مفاتيح في APK ✓" else "HTTPS proxy configured cleanly without API keys in APK ✓"
+                                    geminiReady -> if (isArabic) "اتصال Gemini مهيأ عبر Secrets ✓" else "Gemini connection configured via Secrets ✓"
+                                    else -> if (isArabic) "يعمل المعلم الذكي محلياً 100% دون نت (أضف GEMINI_PROXY_URL للسحابة)" else "Works 100% offline locally (configure GEMINI_PROXY_URL for cloud proxy)"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant

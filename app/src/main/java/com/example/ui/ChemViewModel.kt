@@ -3,10 +3,13 @@ package com.example.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.audio.ArabicIntroClip
 import com.example.audio.ChemAudioEngine
+import com.example.audio.LabSfxType
 import com.example.audio.VoiceDataStatus
 import com.example.data.ai.AiTeacherReply
 import com.example.data.ai.GeminiChemClient
+import com.example.data.ai.TutorActionMode
 import com.example.data.local.ChemDatabase
 import com.example.data.local.DailyChallengeLogEntity
 import com.example.data.local.GameScoreEntity
@@ -71,11 +74,13 @@ data class ChemUiState(
     val dailyChallenges: List<DailyChallengeLogEntity> = emptyList(),
     val isSpeaking: Boolean = false,
     val isAudioPaused: Boolean = false,
+    val currentTranscript: String = "",
     val englishVoiceStatus: VoiceDataStatus = VoiceDataStatus.CHECKING,
     val arabicVoiceStatus: VoiceDataStatus = VoiceDataStatus.CHECKING,
     val missingArabicVoiceAlert: Boolean = false,
     val isOnline: Boolean = false,
     val selectedUnitFilter: String = "all",
+    val pendingOpenLessonId: String? = null,
     val activeReportDraft: LabReportEntity? = null,
     val cloudSyncStatus: CloudSyncStatus = CloudSyncStatus.Idle
 ) {
@@ -230,6 +235,7 @@ class ChemViewModel(application: Application) : AndroidViewModel(application) {
     private val cloudSyncStatus = MutableStateFlow<CloudSyncStatus>(CloudSyncStatus.Idle)
 
     private val selectedUnitFilter = MutableStateFlow("all")
+    private val pendingOpenLessonId = MutableStateFlow<String?>(null)
     private val activeReportDraft = MutableStateFlow<LabReportEntity?>(null)
     private val isOnline = MutableStateFlow(NetworkStatusHelper.isInternetAvailable(application))
 
@@ -299,23 +305,23 @@ class ChemViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private val audioPlaybackFlow = combine(
-        audioEngine.isSpeaking,
+        combine(audioEngine.isSpeaking, audioEngine.activeTranscript) { spk, txt -> spk to txt },
         audioEngine.isPaused,
         audioEngine.englishVoiceStatus,
         audioEngine.arabicVoiceStatus,
         audioEngine.missingArabicAlert
-    ) { speaking, paused, enStatus, arStatus, missingAr ->
-        AudioPlaybackBundle(speaking, paused, enStatus, arStatus, missingAr)
+    ) { speakingPair, paused, enStatus, arStatus, missingAr ->
+        AudioPlaybackBundle(speakingPair.first, paused, speakingPair.second, enStatus, arStatus, missingAr)
     }
 
     private val audioStateFlow = combine(
         audioPlaybackFlow,
-        selectedUnitFilter,
+        combine(selectedUnitFilter, pendingOpenLessonId) { filter, lessonId -> filter to lessonId },
         activeReportDraft,
         isOnline,
         cloudSyncStatus
-    ) { playback, filter, draft, online, sync ->
-        AudioUiBundle(playback, filter, draft, online, sync)
+    ) { playback, filterPair, draft, online, sync ->
+        AudioUiBundle(playback, filterPair.first, filterPair.second, draft, online, sync)
     }
 
     val uiState: StateFlow<ChemUiState> = combine(
@@ -352,11 +358,13 @@ class ChemViewModel(application: Application) : AndroidViewModel(application) {
             dailyChallenges = ext.dailyChallenges,
             isSpeaking = audio.playback.speaking,
             isAudioPaused = audio.playback.paused,
+            currentTranscript = audio.playback.transcript,
             englishVoiceStatus = audio.playback.enStatus,
             arabicVoiceStatus = audio.playback.arStatus,
             missingArabicVoiceAlert = audio.playback.missingAr,
             isOnline = audio.online,
             selectedUnitFilter = audio.filter,
+            pendingOpenLessonId = audio.pendingLessonId,
             activeReportDraft = audio.draft,
             cloudSyncStatus = audio.syncStatus
         )
@@ -466,16 +474,28 @@ class ChemViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    suspend fun askAiTeacher(query: String, simplifiedMode: Boolean): AiTeacherReply {
+    suspend fun askAiTeacher(
+        query: String,
+        simplifiedMode: Boolean,
+        activeLessonId: String? = null,
+        mode: TutorActionMode = TutorActionMode.NORMAL
+    ): AiTeacherReply {
         refreshConnectivity()
         val snap = uiState.value
+        val activeLesson = activeLessonId?.let { id -> snap.lessons.find { it.id == id } }
+        val knownNames = (listOf(snap.settings.studentName) + snap.students.map { it.name })
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
         return GeminiChemClient.askTutor(
             query = query,
             simplifiedMode = simplifiedMode,
             isOnline = snap.isOnline,
             preferCloudGemini = snap.settings.preferCloudGemini,
             lessons = snap.lessons,
-            attempts = snap.quizAttempts
+            attempts = snap.quizAttempts,
+            activeLesson = activeLesson,
+            mode = mode,
+            knownStudentNames = knownNames
         )
     }
 
@@ -487,6 +507,18 @@ class ChemViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setUnitFilter(unitId: String) {
         selectedUnitFilter.value = unitId
+    }
+
+    fun requestOpenLesson(lessonId: String) {
+        val unitId = uiState.value.lessons.find { it.id == lessonId }?.unitId
+        if (!unitId.isNullOrBlank()) {
+            selectedUnitFilter.value = unitId
+        }
+        pendingOpenLessonId.value = lessonId
+    }
+
+    fun consumePendingLesson() {
+        pendingOpenLessonId.value = null
     }
 
     // Course CRUD
@@ -612,6 +644,11 @@ class ChemViewModel(application: Application) : AndroidViewModel(application) {
         audioEngine.speak(text, s.language.isRtl, s.voiceLanguage, s.speechRate, s.voiceVolume)
     }
 
+    fun playArabicClip(clip: ArabicIntroClip) {
+        val s = uiState.value.settings
+        audioEngine.playArabicClip(clip, s.voiceVolume)
+    }
+
     fun previewEnglishVoice() {
         val s = uiState.value.settings
         audioEngine.previewEnglishVoice(s.speechRate, s.voiceVolume)
@@ -634,6 +671,8 @@ class ChemViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun playSfxOnly(isPositive: Boolean) = audioEngine.playSfx(isPositive)
+
+    fun playLabSfx(type: LabSfxType) = audioEngine.playLabSfx(type)
 
     override fun onCleared() {
         super.onCleared()
@@ -669,6 +708,7 @@ private data class ExtendedBundle(
 private data class AudioPlaybackBundle(
     val speaking: Boolean,
     val paused: Boolean,
+    val transcript: String,
     val enStatus: VoiceDataStatus,
     val arStatus: VoiceDataStatus,
     val missingAr: Boolean
@@ -677,6 +717,7 @@ private data class AudioPlaybackBundle(
 private data class AudioUiBundle(
     val playback: AudioPlaybackBundle,
     val filter: String,
+    val pendingLessonId: String?,
     val draft: LabReportEntity?,
     val online: Boolean,
     val syncStatus: CloudSyncStatus

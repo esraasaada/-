@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -77,15 +78,103 @@ fun VirtualLabInquiryPanel(
     onRecordTrial: () -> Unit,
     onClearTrials: () -> Unit,
     chartSeries: LabChartSeries,
-    onAnswerFeedback: (Boolean) -> Unit
+    onAnswerFeedback: (Boolean) -> Unit,
+    canRecordTrial: Boolean = true,
+    safetyChecked: Boolean = true,
+    onSafetyCheckedChange: ((Boolean) -> Unit)? = null,
+    previousAttemptSummary: String? = null
 ) {
     val bundle = remember(experiment.id) { VirtualLabExtended8.inquiryBundleFor(experiment) }
     var selectedPredChip by remember(experiment.id) { mutableIntStateOf(-1) }
     var q1Selected by remember(experiment.id) { mutableIntStateOf(-1) }
     var q2Selected by remember(experiment.id) { mutableIntStateOf(-1) }
+    var showHint by remember(experiment.id) { mutableStateOf(false) }
     val borderCol = MaterialTheme.colorScheme.outline.copy(alpha = if (isDark) 0.40f else 0.50f)
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Optional Safety Gate + Toggleable Hint for Stuck Students
+        Card(
+            modifier = Modifier.fillMaxWidth().border(1.dp, borderCol, MaterialTheme.shapes.medium),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onSafetyCheckedChange != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (safetyChecked) ChemEmerald.copy(alpha = 0.12f) else ChemAmber.copy(alpha = 0.15f))
+                            .clickable { onSafetyCheckedChange(!safetyChecked) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (safetyChecked) Icons.Default.CheckCircle else Icons.Default.Lightbulb,
+                            contentDescription = null,
+                            tint = if (safetyChecked) ChemEmerald else ChemAmber
+                        )
+                        Text(
+                            text = if (safetyChecked) {
+                                if (isArabic) "تم تأكيد قراءة احتياطات السلامة قبل التجربة ✓" else "Safety precautions confirmed before experiment ✓"
+                            } else {
+                                if (isArabic) "اضغط هنا لتأكيد قراءة قواعد السلامة قبل تشغيل المختبر" else "Tap here to confirm safety rules before recording data"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                if (!previousAttemptSummary.isNullOrBlank()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = previousAttemptSummary,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = JetBrainsMonoFamily,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isArabic) "تلميح علمي عند الحاجة" else "Need a Scientific Hint?",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    OutlinedButton(
+                        onClick = { showHint = !showHint },
+                        modifier = Modifier.testTag("lab28_hint_toggle_btn")
+                    ) {
+                        Text(if (showHint) (if (isArabic) "إخفاء التلميح" else "Hide Hint") else (if (isArabic) "عرض التلميح" else "Show Hint"))
+                    }
+                }
+                if (showHint) {
+                    Surface(
+                        color = ChemAmber.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (isArabic) experiment.inquiryHintAr else experiment.inquiryHintEn,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         // 1. Hypothesis & Prediction Box
         Card(
             modifier = Modifier.fillMaxWidth().border(1.dp, borderCol, MaterialTheme.shapes.medium),
@@ -95,7 +184,7 @@ fun VirtualLabInquiryPanel(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Default.Lightbulb, contentDescription = null, tint = ChemAmber)
                     Text(
-                        text = if (isArabic) "1. الفرضية والتوقع قبل/أثناء التجربة" else "1. Scientific Prediction & Hypothesis",
+                        text = if (isArabic) "1. الفرضية والتوقع قبل التجربة" else "1. Scientific Prediction & Hypothesis",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -143,7 +232,11 @@ fun VirtualLabInquiryPanel(
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedButton(onClick = onRecordTrial, modifier = Modifier.testTag("lab28_record_trial_btn")) {
+                        OutlinedButton(
+                            onClick = onRecordTrial,
+                            enabled = canRecordTrial,
+                            modifier = Modifier.testTag("lab28_record_trial_btn")
+                        ) {
                             Text(if (isArabic) "+ تسجيل قراءة" else "+ Log Trial", style = MaterialTheme.typography.labelSmall)
                         }
                         if (trials.isNotEmpty()) {
@@ -153,11 +246,24 @@ fun VirtualLabInquiryPanel(
                         }
                     }
                 }
+                if (!canRecordTrial) {
+                    Text(
+                        text = if (!safetyChecked) {
+                            if (isArabic) "أكّد قواعد السلامة أعلاه ثم شغّل التجربة قبل تسجيل القياس."
+                            else "Confirm safety rules above and run the experiment before logging a trial."
+                        } else {
+                            if (isArabic) "شغّل المحاكاة أولاً (أو أضف قطرات NaOH) قبل تسجيل القياس."
+                            else "Run the simulation first (or add NaOH drops) before logging a trial."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ChemAmber
+                    )
+                }
 
                 if (trials.isEmpty()) {
                     Text(
-                        text = if (isArabic) "شغّل التجربة أو اضغط (+ تسجيل قراءة) لحفظ المحاولات في الجدول ومقارنتها بيانياً."
-                        else "Run the simulation or tap (+ Log Trial) to record data rows and plot them below.",
+                        text = if (isArabic) "شغّل التجربة أولاً ثم اضغط (+ تسجيل قراءة) لحفظ المحاولات في الجدول ومقارنتها بيانياً."
+                        else "Run the simulation first, then tap (+ Log Trial) to record data rows and plot them below.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

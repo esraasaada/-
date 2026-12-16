@@ -12,8 +12,10 @@ import com.example.data.local.UnitEntity
 import com.example.data.local.VirtualLabProgressEntity
 
 object TeacherAttribution {
-    const val NAME_EN = "Prepared by: Mr. Omar Farajallah"
-    const val NAME_AR = "إعداد المعلم: عمر فرج الله"
+    const val NAME_EN = "Prepared by: Mrs. Israa Abu Saada"
+    const val NAME_AR = "إعداد المعلمة: إسراء أبو سعادة"
+    const val DISPLAY_EN = "Mrs. Israa Abu Saada"
+    const val DISPLAY_AR = "المعلمة إسراء أبو سعادة"
     const val HEADER_EN = "Chemistry Universe | Grade 10 Interactive Platform"
     const val HEADER_AR = "عالم الكيمياء | منصة الكيمياء التفاعلية للصف العاشر"
 }

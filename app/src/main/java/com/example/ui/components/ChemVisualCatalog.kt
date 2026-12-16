@@ -1,8 +1,13 @@
 package com.example.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.example.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,6 +87,45 @@ private val experimentArtById: Map<String, ExperimentArtSpec> = mapOf(
     "physical_chemical_changes_lab" to ExperimentArtSpec(0xFFB45309, 0xFF38BDF8, "Physical vs Chemical", "التغيرات الفيزيائية والكيميائية", 5)
 )
 
+fun experimentVisualRes(experimentId: String, number: Int = 1): Int = when (experimentId) {
+    "vinegar_baking_soda" -> R.drawable.img_lab_01
+    "indicators_dissolving" -> R.drawable.img_lab_02
+    "titration_burette" -> R.drawable.img_lab_03
+    "conservation_balance_lab" -> R.drawable.img_lab_04
+    "limiting_reactant_balloon" -> R.drawable.img_lab_05
+    "double_replacement_precip" -> R.drawable.img_lab_06
+    "physical_chemical_changes_lab" -> R.drawable.img_lab_07
+    "flame_test_spectra" -> R.drawable.img_lab_08
+    "electrolyte_conductivity" -> R.drawable.img_lab_09
+    "vsepr_shapes_lab" -> R.drawable.img_lab_10
+    "crystal_lattice_melt" -> R.drawable.img_lab_11
+    "density_column_mix" -> R.drawable.img_lab_12
+    "ph_dilution_series" -> R.drawable.img_lab_13
+    "calorimetry_exo_endo" -> R.drawable.img_lab_14
+    "decomposition_h2o2" -> R.drawable.img_lab_15
+    "rate_surface_area", "rate_temperature" -> R.drawable.img_lab_16
+    "boyles_law_piston" -> R.drawable.img_lab_17
+    "charles_law_balloon" -> R.drawable.img_lab_18
+    "kmt_phase_chamber" -> R.drawable.img_lab_19
+    "reversible_equilibrium" -> R.drawable.img_lab_20
+    "atom_isotopes_lab" -> R.drawable.img_lab_21
+    "electron_config_lab" -> R.drawable.img_lab_22
+    "periodic_trends_lab" -> R.drawable.img_lab_23
+    "ionic_covalent_lab" -> R.drawable.img_lab_24
+    "imf_boiling_lab" -> R.drawable.img_lab_25
+    "single_replacement_series" -> R.drawable.img_lab_26
+    "catalyst_energy_hill" -> R.drawable.img_lab_15
+    else -> when ((number - 1).coerceIn(0, 27)) {
+        0 -> R.drawable.img_lab_01; 1 -> R.drawable.img_lab_02; 2 -> R.drawable.img_lab_03; 3 -> R.drawable.img_lab_04
+        4 -> R.drawable.img_lab_05; 5 -> R.drawable.img_lab_06; 6 -> R.drawable.img_lab_07; 7 -> R.drawable.img_lab_08
+        8 -> R.drawable.img_lab_09; 9 -> R.drawable.img_lab_10; 10 -> R.drawable.img_lab_11; 11 -> R.drawable.img_lab_12
+        12 -> R.drawable.img_lab_13; 13 -> R.drawable.img_lab_14; 14 -> R.drawable.img_lab_15; 15 -> R.drawable.img_lab_16
+        16 -> R.drawable.img_lab_17; 17 -> R.drawable.img_lab_18; 18 -> R.drawable.img_lab_19; 19 -> R.drawable.img_lab_20
+        20 -> R.drawable.img_lab_21; 21 -> R.drawable.img_lab_22; 22 -> R.drawable.img_lab_23; 23 -> R.drawable.img_lab_24
+        24 -> R.drawable.img_lab_25; 25 -> R.drawable.img_lab_26; 26 -> R.drawable.img_lab_27; else -> R.drawable.img_lab_28
+    }
+}
+
 @Composable
 fun ExperimentVisualHeader(
     experiment: VirtualExperimentSpec,
@@ -99,107 +143,59 @@ fun ExperimentVisualHeader(
         Brush.horizontalGradient(listOf(accent.copy(alpha = 0.14f), secondary.copy(alpha = 0.10f)))
     }
     val desc = if (isArabic) "رسم توضيحي خاص بتجربة ${experiment.titleAr}" else "Custom educational illustration for ${experiment.titleEn}"
+    val thumbRes = experimentVisualRes(experiment.id, experiment.number)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(92.dp)
+            .height(106.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(bgBrush)
             .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
             .semantics { contentDescription = desc }
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Canvas(modifier = Modifier.size(68.dp)) {
-                val w = size.width
-                val h = size.height
-                val cx = w / 2f
-                val cy = h / 2f
-                val outline = if (isDarkMode) Color(0xFFE2ECFF) else Color(0xFF1E3A5F)
-
-                drawCircle(accent.copy(alpha = 0.16f), radius = w * 0.46f, center = Offset(cx, cy))
-                when (art.motif % 10) {
-                    0 -> { // Flask + balloon
-                        drawOval(secondary, Offset(cx - 12f, 4f), Size(24f, 20f))
-                        val p = Path().apply {
-                            moveTo(cx - 6f, 24f)
-                            lineTo(cx - 20f, h - 8f)
-                            lineTo(cx + 20f, h - 8f)
-                            lineTo(cx + 6f, 24f)
-                            close()
-                        }
-                        drawPath(p, accent.copy(alpha = 0.8f))
-                        drawPath(p, outline, style = Stroke(2.4f))
-                    }
-                    1 -> { // 3 Test Tubes pH
-                        listOf(ChemAcidRed, Color(0xFF8B5CF6), accent).forEachIndexed { idx, col ->
-                            val x = 14f + idx * 16f
-                            drawRoundRect(col, Offset(x, 18f), Size(10f, 36f), CornerRadius(5f, 5f))
-                            drawRoundRect(outline, Offset(x, 12f), Size(10f, 42f), CornerRadius(5f, 5f), style = Stroke(1.8f))
-                        }
-                    }
-                    2, 3 -> { // Burette / Volumetric dropper
-                        drawRect(accent.copy(alpha = 0.65f), Offset(cx - 4f, 8f), Size(8f, 24f))
-                        drawRect(outline, Offset(cx - 4f, 8f), Size(8f, 24f), style = Stroke(2f))
-                        drawCircle(secondary, radius = 3.5f, center = Offset(cx, 38f))
-                        drawCircle(accent.copy(alpha = 0.75f), radius = 14f, center = Offset(cx, h - 18f))
-                        drawCircle(outline, radius = 14f, center = Offset(cx, h - 18f), style = Stroke(2.2f))
-                    }
-                    4, 7 -> { // Graduated Cylinder + foam / bubbles
-                        drawRoundRect(accent.copy(alpha = 0.7f), Offset(cx - 10f, 20f), Size(20f, 38f), CornerRadius(6f, 6f))
-                        drawRoundRect(outline, Offset(cx - 10f, 14f), Size(20f, 44f), CornerRadius(6f, 6f), style = Stroke(2.2f))
-                        drawCircle(secondary, radius = 7f, center = Offset(cx - 4f, 12f))
-                        drawCircle(secondary.copy(alpha = 0.8f), radius = 6f, center = Offset(cx + 6f, 10f))
-                    }
-                    5, 6 -> { // Precipitate / metal strip in beaker
-                        drawRoundRect(secondary.copy(alpha = 0.4f), Offset(14f, 16f), Size(40f, 42f), CornerRadius(6f, 6f))
-                        drawRoundRect(accent, Offset(18f, 44f), Size(32f, 10f), CornerRadius(4f, 4f))
-                        drawRoundRect(outline, Offset(14f, 16f), Size(40f, 42f), CornerRadius(6f, 6f), style = Stroke(2.2f))
-                    }
-                    8 -> { // Bunsen Flame Spectrum
-                        drawRect(Color(0xFF64748B), Offset(cx - 7f, 44f), Size(14f, 16f))
-                        val flame = Path().apply {
-                            moveTo(cx - 12f, 44f)
-                            quadraticTo(cx - 14f, 22f, cx, 8f)
-                            quadraticTo(cx + 14f, 22f, cx + 12f, 44f)
-                            close()
-                        }
-                        drawPath(flame, Brush.verticalGradient(listOf(accent, secondary)))
-                    }
-                    9 -> { // Bulb Circuit / Electrodes
-                        drawCircle(ChemGold, radius = 12f, center = Offset(cx, 20f))
-                        drawLine(outline, Offset(cx - 8f, 32f), Offset(cx - 8f, 52f), strokeWidth = 3f)
-                        drawLine(outline, Offset(cx + 8f, 32f), Offset(cx + 8f, 52f), strokeWidth = 3f)
-                        drawRoundRect(accent.copy(alpha = 0.35f), Offset(16f, 38f), Size(36f, 20f), CornerRadius(6f, 6f))
-                    }
-                }
-                // Differentiating energy / molecule rings for second 10 labs (motif >= 10)
-                if (art.motif >= 10) {
-                    val shift = (art.motif - 10) * 0.6f
-                    for (k in 0..2) {
-                        val a = shift + k * (2f * PI.toFloat() / 3f)
-                        drawCircle(secondary, radius = 4f, center = Offset(cx + cos(a) * 24f, cy + sin(a) * 24f))
-                    }
-                }
-            }
+            Image(
+                painter = painterResource(id = thumbRes),
+                contentDescription = desc,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(width = 112.dp, height = 88.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+            )
 
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Surface(
-                    color = accent.copy(alpha = 0.16f),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text(
-                        text = if (isArabic) art.tagAr else art.tagEn,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = accent,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        color = accent.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = if (isArabic) art.tagAr else art.tagEn,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = accent,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = if (isArabic) "محاكاة" else "SIM",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
                 }
                 Text(
                     text = if (isArabic) experiment.titleAr else experiment.titleEn,
@@ -219,42 +215,103 @@ fun ExperimentVisualHeader(
     }
 }
 
+@DrawableRes
+fun gameCoverRes(gameId: String, number: Int = 1): Int = when (gameId) {
+    "atom_builder" -> R.drawable.img_game_01
+    "molecule_builder" -> R.drawable.img_game_02
+    "periodic_challenge" -> R.drawable.img_game_03
+    "equation_race" -> R.drawable.img_game_04
+    "reaction_detective" -> R.drawable.img_game_05
+    "acid_base_challenge" -> R.drawable.img_game_06
+    "memory_cards" -> R.drawable.img_game_07
+    "lab_safety_game" -> R.drawable.img_game_08
+    "escape_room" -> R.drawable.img_game_09
+    "chem_puzzle" -> R.drawable.img_game_10
+    "electron_config" -> R.drawable.img_game_11
+    "states_matter" -> R.drawable.img_game_12
+    "chem_millionaire" -> R.drawable.img_game_13
+    "stoich_challenge" -> R.drawable.img_game_14
+    "periodic_sorting" -> R.drawable.img_game_15
+    "reaction_classifier" -> R.drawable.img_game_16
+    "titration_endpoint_game" -> R.drawable.img_game_17
+    "limiting_reactant_factory" -> R.drawable.img_game_18
+    else -> when (number) {
+        1 -> R.drawable.img_game_01
+        2 -> R.drawable.img_game_02
+        3 -> R.drawable.img_game_03
+        4 -> R.drawable.img_game_04
+        5 -> R.drawable.img_game_05
+        6 -> R.drawable.img_game_06
+        7 -> R.drawable.img_game_07
+        8 -> R.drawable.img_game_08
+        9 -> R.drawable.img_game_09
+        10 -> R.drawable.img_game_10
+        11 -> R.drawable.img_game_11
+        12 -> R.drawable.img_game_12
+        13 -> R.drawable.img_game_13
+        14 -> R.drawable.img_game_14
+        15 -> R.drawable.img_game_15
+        16 -> R.drawable.img_game_16
+        17 -> R.drawable.img_game_17
+        else -> R.drawable.img_game_18
+    }
+}
+
+fun gameAccentColor(gameId: String): Color = when (gameId) {
+    "atom_builder" -> Color(0xFF00A896)
+    "molecule_builder" -> Color(0xFF6366F1)
+    "periodic_challenge" -> Color(0xFF0284C7)
+    "equation_race" -> Color(0xFF059669)
+    "reaction_detective" -> Color(0xFFEC4899)
+    "acid_base_challenge" -> Color(0xFFEF4444)
+    "memory_cards" -> Color(0xFF7C3AED)
+    "lab_safety_game" -> ChemEmerald
+    "escape_room" -> Color(0xFFD97706)
+    "chem_puzzle" -> Color(0xFF2563EB)
+    "electron_config" -> Color(0xFF06B6D4)
+    "states_matter" -> Color(0xFF0EA5E9)
+    "chem_millionaire" -> ChemGold
+    "periodic_sorting" -> Color(0xFF0D9488)
+    "reaction_classifier" -> Color(0xFFEC4899)
+    "titration_endpoint_game" -> Color(0xFFF43F5E)
+    "limiting_reactant_factory" -> Color(0xFF10B981)
+    else -> Color(0xFFEA580C)
+}
+
 @Composable
 fun GameVisualBadge(
     gameId: String,
-    size: Dp = 50.dp,
+    size: Dp = 56.dp,
     modifier: Modifier = Modifier
 ) {
-    val (accent, secondary, motif) = when (gameId) {
-        "atom_builder" -> Triple(Color(0xFF00A896), Color(0xFFE11D48), 0)
-        "molecule_builder" -> Triple(Color(0xFF6366F1), Color(0xFF06B6D4), 1)
-        "periodic_challenge" -> Triple(Color(0xFF0284C7), Color(0xFFF59E0B), 2)
-        "equation_race" -> Triple(Color(0xFF059669), Color(0xFF3B82F6), 3)
-        "reaction_detective" -> Triple(Color(0xFFEC4899), Color(0xFF8B5CF6), 4)
-        "acid_base_challenge" -> Triple(Color(0xFFEF4444), Color(0xFF14B8A6), 5)
-        "memory_cards" -> Triple(Color(0xFF7C3AED), Color(0xFF0EA5E9), 6)
-        "lab_safety_game" -> Triple(ChemEmerald, ChemAmber, 7)
-        "escape_room" -> Triple(Color(0xFFD97706), Color(0xFF1E3A8A), 8)
-        "chem_puzzle" -> Triple(Color(0xFF2563EB), Color(0xFF10B981), 9)
-        "electron_config" -> Triple(Color(0xFF06B6D4), Color(0xFF8B5CF6), 10)
-        "states_matter" -> Triple(Color(0xFF0EA5E9), Color(0xFFEC4899), 11)
-        "chem_millionaire" -> Triple(ChemGold, Color(0xFF7C3AED), 12)
-        "periodic_sorting" -> Triple(Color(0xFF0D9488), Color(0xFF38BDF8), 2)
-        "reaction_classifier" -> Triple(Color(0xFFEC4899), Color(0xFF06B6D4), 4)
-        "titration_endpoint_game" -> Triple(Color(0xFFF43F5E), Color(0xFFA855F7), 5)
-        "limiting_reactant_factory" -> Triple(Color(0xFF10B981), Color(0xFF0284C7), 3)
-        else -> Triple(Color(0xFFEA580C), Color(0xFF008B84), 13)
-    }
-
+    val accent = gameAccentColor(gameId)
+    val coverRes = gameCoverRes(gameId)
     Box(
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
-            .background(Brush.radialGradient(listOf(accent.copy(alpha = 0.24f), secondary.copy(alpha = 0.14f))))
-            .border(1.5.dp, accent.copy(alpha = 0.65f), CircleShape),
+            .clip(RoundedCornerShape(14.dp))
+            .background(accent.copy(alpha = 0.12f))
+            .border(1.5.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(14.dp)),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+        Image(
+            painter = painterResource(id = coverRes),
+            contentDescription = "3D game artwork for $gameId",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+@Suppress("unused")
+@Composable
+private fun LegacyGameIconFallback(
+    accent: Color,
+    secondary: Color,
+    motif: Int
+) {
+    Box(modifier = Modifier.size(32.dp)) {
+        Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
             val w = this.size.width
             val h = this.size.height
             val cx = w / 2f

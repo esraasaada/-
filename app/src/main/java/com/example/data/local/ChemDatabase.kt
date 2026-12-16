@@ -25,7 +25,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SavedCertificateEntity::class,
         DailyChallengeLogEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class ChemDatabase : RoomDatabase() {
@@ -224,7 +224,16 @@ abstract class ChemDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                addColumnIfMissing(db, "quiz_questions", "lessonId", "TEXT NOT NULL DEFAULT ''")
+                addColumnIfMissing(db, "quiz_questions", "difficultyLevel", "TEXT NOT NULL DEFAULT 'MEDIUM'")
+                addColumnIfMissing(db, "quiz_questions", "dokLevel", "TEXT NOT NULL DEFAULT 'DOK2'")
+                addColumnIfMissing(db, "quiz_questions", "visualAssetId", "TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
 
         fun getInstance(context: Context): ChemDatabase {
             return INSTANCE ?: synchronized(this) {

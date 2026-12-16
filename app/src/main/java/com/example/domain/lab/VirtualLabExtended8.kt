@@ -690,22 +690,44 @@ object VirtualLabExtended8 {
         }
     }
 
+    fun extractNumericY(
+        spec: VirtualExperimentSpec,
+        readout: LabSimulationReadout
+    ): Float {
+        val numericFromPrimary = Regex("-?\\d+(?:\\.\\d+)?").find(readout.primaryMetricValue)?.value?.toFloatOrNull()
+        return when (spec.id) {
+            "titration_burette", "indicators_dissolving", "ph_dilution_series" -> readout.phValue.toFloat()
+            "vinegar_baking_soda", "limiting_reactant_balloon" -> numericFromPrimary ?: readout.tempCelsius.toFloat()
+            "boyles_law_piston", "charles_law_balloon", "double_replacement_precip",
+            "decomposition_h2o2", "electrolyte_conductivity", "density_column_mix",
+            "rate_temperature", "rate_surface_area", "reversible_equilibrium",
+            "conservation_balance_lab", "atom_isotopes_lab", "electron_config_lab",
+            "periodic_trends_lab", "ionic_covalent_lab", "vsepr_shapes_lab", "imf_boiling_lab" ->
+                numericFromPrimary ?: readout.tempCelsius.toFloat()
+            "crystal_lattice_melt", "calorimetry_exo_endo", "kmt_phase_chamber", "flame_test_spectra" ->
+                readout.tempCelsius.toFloat()
+            "catalyst_energy_hill" -> numericFromPrimary ?: 42f
+            else -> numericFromPrimary ?: readout.tempCelsius.toFloat()
+        }
+    }
+
     fun computeChartSeries(
         spec: VirtualExperimentSpec,
         param1: Float,
         param2Index: Int,
         acidMolarity: Double = 0.50,
-        trials: List<LabTrialEntry> = emptyList()
+        trials: List<LabTrialEntry> = emptyList(),
+        analyteVolumeMl: Double = 25.0
     ): LabChartSeries {
         return when (spec.id) {
             "titration_burette" -> {
-                val eqVol = (25.0 * acidMolarity / 0.50).toFloat()
+                val eqVol = (analyteVolumeMl * acidMolarity / 0.50).toFloat()
                 val pts = (0..80).map { step ->
                     val ml = step * 0.5f
-                    val ph = VirtualLabCatalog20.titrationPhForNaohAdded(ml, acidMolarity).toFloat()
+                    val ph = VirtualLabCatalog20.titrationPhForNaohAdded(ml, acidMolarity, analyteVolumeMl).toFloat()
                     ml to ph
                 }
-                val curPh = VirtualLabCatalog20.titrationPhForNaohAdded(param1, acidMolarity).toFloat()
+                val curPh = VirtualLabCatalog20.titrationPhForNaohAdded(param1, acidMolarity, analyteVolumeMl).toFloat()
                 LabChartSeries(
                     titleEn = "Titration pH Curve (Equivalence = ${String.format(Locale.US, "%.1f", eqVol)} mL)",
                     titleAr = "منحنى المعايرة pH (التكافؤ = ${String.format(Locale.US, "%.1f", eqVol)} مل)",
@@ -749,27 +771,37 @@ object VirtualLabExtended8 {
                 )
             }
             else -> {
+                val sampleCur = VirtualLabCatalog20.evaluateReadout(spec, param1, param2Index, 1f, acidMolarity, analyteVolumeMl)
+                val yLabelEn = when (spec.id) {
+                    "indicators_dissolving", "ph_dilution_series" -> "pH Value"
+                    "crystal_lattice_melt", "calorimetry_exo_endo", "kmt_phase_chamber", "flame_test_spectra" -> "Temp (°C)"
+                    else -> sampleCur.primaryMetricLabelEn
+                }
+                val yLabelAr = when (spec.id) {
+                    "indicators_dissolving", "ph_dilution_series" -> "قيمة pH"
+                    "crystal_lattice_melt", "calorimetry_exo_endo", "kmt_phase_chamber", "flame_test_spectra" -> "الحرارة (°م)"
+                    else -> sampleCur.primaryMetricLabelAr
+                }
                 val pts = if (trials.size >= 2) {
                     trials.map { it.numericX to it.numericY }
                 } else {
                     (0..5).map { idx ->
                         val v = spec.param1Range.start + (spec.param1Range.endInclusive - spec.param1Range.start) * (idx / 5f)
-                        val r = VirtualLabCatalog20.evaluateReadout(spec, v, param2Index, 1f)
-                        val y = r.tempCelsius.toFloat()
-                        v to y
+                        val r = VirtualLabCatalog20.evaluateReadout(spec, v, param2Index, 1f, acidMolarity, analyteVolumeMl)
+                        v to extractNumericY(spec, r)
                     }
                 }
-                val cur = VirtualLabCatalog20.evaluateReadout(spec, param1, param2Index, 1f)
                 LabChartSeries(
                     titleEn = "Experimental Trend Plot (${trials.size} logged trials)",
                     titleAr = "الرسم البياني للقياسات (${trials.size} محاولات مسجلة)",
                     xLabelEn = spec.param1LabelEn, xLabelAr = spec.param1LabelAr,
-                    yLabelEn = "Recorded Reading", yLabelAr = "القراءة المسجلة",
+                    yLabelEn = yLabelEn, yLabelAr = yLabelAr,
                     points = pts,
                     markerX = param1,
-                    markerY = cur.tempCelsius.toFloat()
+                    markerY = extractNumericY(spec, sampleCur)
                 )
             }
         }
     }
 }
+

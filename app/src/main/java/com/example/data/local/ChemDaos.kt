@@ -93,6 +93,21 @@ interface QuizQuestionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertQuestion(question: QuizQuestionEntity)
 
+    @Query("SELECT COUNT(*) FROM quiz_questions WHERE isCustomByTeacher = 0 AND lessonId = ''")
+    suspend fun countUnmappedSeeded(): Int
+
+    @Query(
+        "UPDATE quiz_questions SET unitId = :unitId, lessonId = :lessonId, difficultyLevel = :difficultyLevel, dokLevel = :dokLevel, visualAssetId = :visualAssetId WHERE id = :id AND isCustomByTeacher = 0"
+    )
+    suspend fun syncSeededMetadata(
+        id: String,
+        unitId: String,
+        lessonId: String,
+        difficultyLevel: String,
+        dokLevel: String,
+        visualAssetId: String
+    )
+
     @Query("DELETE FROM quiz_questions WHERE id = :id")
     suspend fun deleteQuestionById(id: String)
 

@@ -6,6 +6,13 @@ import com.example.domain.model.ChemCurriculum5E
 import com.example.domain.model.ChemToolsEngine
 import java.util.Locale
 
+enum class TutorActionMode {
+    NORMAL,
+    SIMPLIFY,
+    REEXPLAIN,
+    EXTRA_EXAMPLE
+}
+
 data class AiTeacherReply(
     val titleEn: String,
     val titleAr: String,
@@ -42,8 +49,13 @@ object ChemAiTeacherEngine {
         query: String,
         simplifiedMode: Boolean,
         lessons: List<LessonEntity>,
-        attempts: List<QuizAttemptEntity>
+        attempts: List<QuizAttemptEntity>,
+        activeLesson: LessonEntity? = null,
+        mode: TutorActionMode = TutorActionMode.NORMAL
     ): AiTeacherReply {
+        if (activeLesson != null && mode != TutorActionMode.NORMAL) {
+            return buildLessonPedagogicalReply(activeLesson, mode)
+        }
         val trimmed = query.trim()
         val lower = trimmed.lowercase(Locale.US)
 
@@ -218,9 +230,12 @@ object ChemAiTeacherEngine {
                         formulaHint = matchedLesson.keyEquation,
                         suggestedActionRoute = "learn"
                     )
+                } else if (activeLesson != null && (lower.contains("this lesson") || lower.contains("current") ||
+                        lower.contains("هذا الدرس") || lower.contains("اشرح"))) {
+                    buildLessonPedagogicalReply(activeLesson, if (simplifiedMode) TutorActionMode.SIMPLIFY else TutorActionMode.REEXPLAIN)
                 } else {
                     AiTeacherReply(
-                        titleEn = "Mr. Omar's Offline Chemistry AI Coach",
+                        titleEn = "Mrs. Israa Abu Saada's Offline Chemistry AI Coach",
                         titleAr = "المعلم الذكي للكيمياء (وضع العمل المحلي)",
                         bodyEn = "Ask me any Grade 10 Chemistry question! Try typing a formula like \"H2SO4\" or \"Ca(OH)2\" for molar mass, or ask about: Isotopes, Periodic Trends, Ionic vs Covalent, VSEPR, Balancing Equations, Titration, pH, Endothermic reactions, or Catalysts.",
                         bodyAr = "اسألني أي سؤال في كيمياء الصف العاشر! يمكنك كتابة صيغة مثل \"Ca(OH)2\" لحساب كتلتها المولية، أو السؤال عن: النظائر، التدرج الدوري، الروابط، VSEPR، وزن المعادلات، المعايرة، pH، التفاعلات الماصة، أو سرعة التفاعل.",
@@ -230,6 +245,60 @@ object ChemAiTeacherEngine {
                 }
             }
         }
+    }
+
+    fun buildLessonPedagogicalReply(lesson: LessonEntity, mode: TutorActionMode): AiTeacherReply {
+        val bundle = ChemCurriculum5E.bundleFor(lesson.id, lesson.titleEn, lesson.titleAr)
+        return when (mode) {
+            TutorActionMode.SIMPLIFY -> AiTeacherReply(
+                titleEn = "Simplified Summary: ${lesson.titleEn}",
+                titleAr = "تبسيط الدرس: ${lesson.titleAr}",
+                bodyEn = "• Core Idea: ${lesson.summaryEn}\n• Key Vocabulary: ${lesson.vocabularyEn}\n• Quick Check Tip: ${lesson.reviewEn.ifBlank { lesson.objectivesEn }}",
+                bodyAr = "• الفكرة الأساسية: ${lesson.summaryAr}\n• أهم المفردات: ${lesson.vocabularyAr}\n• نقطة سريعة: ${lesson.reviewAr.ifBlank { lesson.objectivesAr }}",
+                formulaHint = lesson.keyEquation,
+                suggestedActionRoute = "learn"
+            )
+            TutorActionMode.REEXPLAIN -> AiTeacherReply(
+                titleEn = "Another Perspective: ${lesson.titleEn}",
+                titleAr = "شرح بطريقة مختلفة: ${lesson.titleAr}",
+                bodyEn = "Think of it this way:\n${bundle.exploreEn}\n\nAvoid this common trap: ${bundle.misconceptionEn}\n\nReal-world UAE link: ${bundle.uaeConnectionEn}",
+                bodyAr = "فكّر فيها بهذه الطريقة:\n${bundle.exploreAr}\n\nتجنّب هذا الخطأ الشائع: ${bundle.misconceptionAr}\n\nربط من واقع الإمارات: ${bundle.uaeConnectionAr}",
+                formulaHint = lesson.keyEquation,
+                suggestedActionRoute = "lab"
+            )
+            TutorActionMode.EXTRA_EXAMPLE -> {
+                val (exEn, exAr) = workedExampleForUnit(lesson.unitOrder)
+                AiTeacherReply(
+                    titleEn = "Worked Example (${lesson.titleEn})",
+                    titleAr = "مثال محلول إضافي (${lesson.titleAr})",
+                    bodyEn = exEn,
+                    bodyAr = exAr,
+                    formulaHint = lesson.keyEquation,
+                    suggestedActionRoute = "quiz"
+                )
+            }
+            TutorActionMode.NORMAL -> AiTeacherReply(
+                titleEn = lesson.titleEn,
+                titleAr = lesson.titleAr,
+                bodyEn = "${lesson.summaryEn}\n\nObjectives: ${lesson.objectivesEn}",
+                bodyAr = "${lesson.summaryAr}\n\nالأهداف: ${lesson.objectivesAr}",
+                formulaHint = lesson.keyEquation,
+                suggestedActionRoute = "learn"
+            )
+        }
+    }
+
+    private fun workedExampleForUnit(unitOrder: Int): Pair<String, String> = when (unitOrder) {
+        1 -> "Example: Chlorine-35 has Z = 17 and A = 35.\n1) Protons = Z = 17.\n2) Neutrons = A - Z = 35 - 17 = 18.\n3) Electron config = [Ne] 3s² 3p⁵ (7 valence electrons → Group 17 Halogen)." to
+            "مثال محلول: ذرة الكلور-35 (Z = 17, A = 35):\n1) البروتونات = 17.\n2) النيوترونات = 35 - 17 = 18.\n3) التوزيع الإلكتروني = 2, 8, 7 (7 إلكترونات تكافؤ ← مجموعة 17 هالوجينات)."
+        2 -> "Example: Compare CO₂ vs H₂O geometry.\n• CO₂ has 2 bond pairs and 0 lone pairs on C → Linear (180°, nonpolar).\n• H₂O has 2 bond pairs and 2 lone pairs on O → Bent (104.5°, polar + H-bonds)." to
+            "مثال محلول: قارن شكل CO₂ مع H₂O:\n• CO₂: زوجا ربط وصفر أزواج حرة حول الكربون ← خطي 180° (غير قطبي).\n• H₂O: زوجا ربط وزوجان حران حول الأكسجين ← منحنٍ 104.5° (قطبي ويرتبط هيدروجينياً)."
+        3 -> "Example: How many moles of H₂O form from 4.0 g H₂ + excess O₂ in 2H₂ + O₂ → 2H₂O?\n1) n(H₂) = 4.0 / 2.02 ≈ 1.98 mol.\n2) Mole ratio 2:2 = 1:1 → n(H₂O) ≈ 1.98 mol (≈ 35.7 g)." to
+            "مثال محلول: ما عدد مولات الماء الناتجة من تفاعل 4.0 جم H₂ في 2H₂ + O₂ → 2H₂O؟\n1) n(H₂) = 4.0 / 2.02 ≈ 1.98 مول.\n2) النسبة المولية 2:2 أي 1:1 ← ينتج ≈ 1.98 مول ماء (≈ 35.7 جم)."
+        4 -> "Example: 25.0 mL of unknown HCl reaches pale-pink endpoint after 20.0 mL of 0.50 M NaOH.\n• MₐVₐ = M_bV_b → Mₐ = (0.50 × 20.0) / 25.0 = 0.40 M HCl." to
+            "مثال محلول: تعادل 25.0 مل من HCl مجهول التركيز مع 20.0 مل من 0.50 M NaOH:\n• MₐVₐ = M_bV_b ← Mₐ = (0.50 × 20.0) / 25.0 = 0.40 M."
+        else -> "Example: A gas occupies 4.0 L at 1.5 atm. At constant T, what volume at 3.0 atm?\n• P₁V₁ = P₂V₂ → V₂ = (1.5 × 4.0) / 3.0 = 2.0 L (pressure doubled → volume halved)." to
+            "مثال محلول: غاز حجمه 4.0 لتر عند ضغط 1.5 atm. ما حجمه عند 3.0 atm بثبات الحرارة؟\n• P₁V₁ = P₂V₂ ← V₂ = (1.5 × 4.0) / 3.0 = 2.0 لتر (تضاعف الضغط فنصف الحجم)."
     }
 
     fun buildDiagnosticReply(

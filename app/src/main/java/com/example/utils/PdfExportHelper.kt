@@ -25,6 +25,10 @@ import android.text.TextPaint
 import androidx.core.content.FileProvider
 import com.example.data.local.LabReportEntity
 import com.example.data.local.LessonPlanEntity
+import com.example.data.local.QuizAttemptEntity
+import com.example.data.local.StudentProfileEntity
+import com.example.data.local.TeacherAssignmentEntity
+import com.example.data.local.UnitEntity
 import com.example.domain.model.TeacherAttribution
 import java.io.File
 import java.io.FileInputStream
@@ -245,7 +249,7 @@ object PdfExportHelper {
             textSize = 13.5f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        val leftText = "Teacher / المعلم: $teacherName\n${TeacherAttribution.NAME_EN} | ${TeacherAttribution.NAME_AR}"
+        val leftText = "Teacher / المعلمة: $teacherName\n${TeacherAttribution.NAME_EN} | ${TeacherAttribution.NAME_AR}"
         val leftLayout = StaticLayout.Builder
             .obtain(leftText, 0, leftText.length, footerPaint, 380)
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
@@ -268,6 +272,75 @@ object PdfExportHelper {
         doc.finishPage(page)
         val dir = File(context.filesDir, "exports").apply { mkdirs() }
         val file = File(dir, "Chemistry_Certificate_${System.currentTimeMillis()}.pdf")
+        FileOutputStream(file).use { out -> doc.writeTo(out) }
+        doc.close()
+        return file
+    }
+
+    fun generateClassReportPdf(
+        context: Context,
+        teacherName: String,
+        units: List<UnitEntity>,
+        students: List<StudentProfileEntity>,
+        attempts: List<QuizAttemptEntity>,
+        assignments: List<TeacherAssignmentEntity>,
+        completedLessons: Int,
+        totalLessons: Int,
+        completedLabs: Int,
+        isArabic: Boolean
+    ): File {
+        val doc = PdfDocument()
+        var pageNum = 1
+        var page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNum).create())
+        var canvas = page.canvas
+
+        val dateStr = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())
+        drawBanner(
+            canvas,
+            title = if (isArabic) "عالم الكيمياء • تقرير أداء الصف والتحليلات" else "Chemistry Universe | Cohort Progress Report",
+            subtitle = "$teacherName • $dateStr • ${TeacherAttribution.NAME_EN}"
+        )
+
+        val submittedTasks = assignments.count { it.isSubmitted }
+        val avgQuizAll = if (attempts.isEmpty()) 0 else {
+            attempts.map { if (it.totalQuestions == 0) 0 else (it.score * 100) / it.totalQuestions }.average().toInt()
+        }
+        val unitBreakdown = units.sortedBy { it.orderIndex }.joinToString("\n") { u ->
+            val uAttempts = attempts.filter { it.unitId == u.id }
+            val uAvg = if (uAttempts.isEmpty()) "-" else "${uAttempts.map { if (it.totalQuestions == 0) 0 else (it.score * 100) / it.totalQuestions }.average().toInt()}%"
+            "U${u.orderIndex} (${if (isArabic) u.titleAr else u.titleEn}): Attempts=${uAttempts.size}, Avg=$uAvg"
+        }
+        val rosterSummary = if (students.isEmpty()) {
+            if (isArabic) "لا يوجد طلاب مسجلون حالياً في القائمة المحلية." else "No local student roster profiles saved."
+        } else {
+            students.joinToString("\n") { s ->
+                val mark = if (s.isSelected) "*" else "-"
+                "$mark ${s.name} | ${s.gradeSection} | ${s.localNotes}"
+            }
+        }
+
+        val sections = listOf(
+            (if (isArabic) "ملخص الصف" else "Cohort Overview") to
+                "Students: ${students.size} | Lessons Done: $completedLessons/$totalLessons | Labs Done: $completedLabs | Quiz Attempts: ${attempts.size} (Avg $avgQuizAll%) | Submitted Tasks: $submittedTasks/${assignments.size}",
+            (if (isArabic) "أداء الوحدات (1-5)" else "Unit Performance (Units 1-5)") to unitBreakdown,
+            (if (isArabic) "قائمة الطلبة المسجلين" else "Student Roster") to rosterSummary
+        )
+
+        var y = 116f
+        sections.forEach { (label, content) ->
+            if (y > PAGE_HEIGHT - 120f) {
+                doc.finishPage(page)
+                pageNum += 1
+                page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNum).create())
+                canvas = page.canvas
+                y = 48f
+            }
+            y = drawSection(canvas, label, content, y, isArabic)
+        }
+
+        doc.finishPage(page)
+        val dir = File(context.filesDir, "exports").apply { mkdirs() }
+        val file = File(dir, "ClassReport_${System.currentTimeMillis()}.pdf")
         FileOutputStream(file).use { out -> doc.writeTo(out) }
         doc.close()
         return file

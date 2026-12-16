@@ -1,6 +1,7 @@
 package com.example.ui.screens.games
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,15 +19,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -38,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -61,10 +65,13 @@ import com.example.domain.game.GameDifficulty
 import com.example.ui.ChemUiState
 import com.example.ui.components.CelebrationConfettiOverlay
 import com.example.ui.components.GameVisualBadge
+import com.example.ui.components.gameAccentColor
+import com.example.ui.components.gameCoverRes
 import com.example.ui.theme.ChemEmerald
 import com.example.ui.theme.ChemGold
 import com.example.ui.theme.JetBrainsMonoFamily
 import kotlinx.coroutines.delay
+import java.util.Calendar
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -72,10 +79,18 @@ fun GameCityScreen(
     state: ChemUiState,
     onRecordGameScore: (gameId: String, difficulty: String, score: Int, maxScore: Int, timeSec: Int) -> Unit,
     onSpeakText: (String) -> Unit,
-    onPlayFeedback: (Boolean) -> Unit
+    onPlayFeedback: (Boolean) -> Unit,
+    onPlayArabicIntro: () -> Unit = {},
+    onStopAudio: () -> Unit = {}
 ) {
+    DisposableEffect(Unit) {
+        onDispose { onStopAudio() }
+    }
     val isArabic = state.settings.language.isRtl
     var activeGame by remember { mutableStateOf<ChemGameSpec?>(null) }
+    LaunchedEffect(activeGame?.id) {
+        if (activeGame != null) onStopAudio()
+    }
     var difficulty by remember { mutableStateOf(GameDifficulty.MEDIUM) }
     var useTimer by remember { mutableStateOf(true) }
     var lastFinishedResult by remember { mutableStateOf<Triple<String, Int, Int>?>(null) }
@@ -152,7 +167,8 @@ fun GameCityScreen(
             val finishHandler: (Int, Int) -> Unit = { finalScore, maxScore ->
                 onRecordGameScore(game.id, difficulty.name, finalScore, maxScore, elapsedSec)
                 lastFinishedResult = Triple(if (isArabic) game.titleAr else game.titleEn, finalScore, maxScore)
-                if (state.settings.confettiEnabled) showConfetti = true
+                onPlayFeedback(finalScore > 0)
+                if (state.settings.confettiEnabled && state.settings.animationsEnabled) showConfetti = true
                 activeGame = null
             }
 
@@ -215,18 +231,41 @@ fun GameCityScreen(
                         .padding(16.dp),
                     contentAlignment = Alignment.BottomStart
                 ) {
-                    Column {
-                        Text(
-                            text = if (isArabic) "مدينة ألعاب الكيمياء (${GameCityCatalog.games.size} لعبة تعليمية)" else "Chemistry Game City (${GameCityCatalog.games.size} Interactive Games)",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        Text(
-                            text = if (isArabic) "اكسب نقاط XP والنجوم من خلال تحديات الكيمياء الممتعة" else "Earn XP & mastery stars across atoms, balancing, pH & escape rooms",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFA7F3D0)
-                        )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isArabic) "مدينة ألعاب الكيمياء (${GameCityCatalog.games.size} لعبة تعليمية)" else "Chemistry Game City (${GameCityCatalog.games.size} Interactive Games)",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            Text(
+                                text = if (isArabic) "اكسب نقاط XP والنجوم من خلال تحديات الكيمياء الممتعة" else "Earn XP & mastery stars across atoms, balancing, pH & escape rooms",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFA7F3D0)
+                            )
+                        }
+                        if (isArabic) {
+                            Spacer(Modifier.size(8.dp))
+                            OutlinedButton(
+                                onClick = onPlayArabicIntro,
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.72f)),
+                                modifier = Modifier.testTag("games_intro_audio_btn")
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.VolumeUp,
+                                    contentDescription = "استمع للمقدمة",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.size(6.dp))
+                                Text("استمع للمقدمة", maxLines = 1)
+                            }
+                        }
                     }
                 }
             }
@@ -243,6 +282,52 @@ fun GameCityScreen(
                             Text("${if (isArabic) "النتيجة" else "Score"}: $sc / $mx", fontFamily = JetBrainsMonoFamily, color = ChemEmerald)
                         }
                         OutlinedButton(onClick = { lastFinishedResult = null }) { Text("OK") }
+                    }
+                }
+            }
+
+            // Offline Daily Game Challenge
+            val dayOfYear = remember { Calendar.getInstance().get(Calendar.DAY_OF_YEAR) }
+            val dailyGame = remember(dayOfYear) {
+                GameCityCatalog.games[dayOfYear % GameCityCatalog.games.size]
+            }
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.5.dp, gameAccentColor(dailyGame.id).copy(alpha = 0.65f), MaterialTheme.shapes.medium)
+                    .clickable { activeGame = dailyGame }
+                    .testTag("game_daily_challenge_card"),
+                colors = CardDefaults.cardColors(containerColor = gameAccentColor(dailyGame.id).copy(alpha = 0.10f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    GameVisualBadge(gameId = dailyGame.id, size = 58.dp)
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Default.LocalFireDepartment, contentDescription = null, tint = ChemGold, modifier = Modifier.size(16.dp))
+                            Text(
+                                text = if (isArabic) "التحدي اليومي (دون إنترنت)" else "Offline Daily Game Challenge",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = gameAccentColor(dailyGame.id)
+                            )
+                        }
+                        Text(
+                            text = if (isArabic) dailyGame.titleAr else dailyGame.titleEn,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (isArabic) dailyGame.subtitleAr else dailyGame.subtitleEn,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Button(onClick = { activeGame = dailyGame }) {
+                        Text(if (isArabic) "ابدأ" else "Play")
                     }
                 }
             }
@@ -267,23 +352,36 @@ fun GameCityScreen(
                 }
             }
 
-            // All 14 Games List
+            // All 18 Distinctly Styled Games List
             GameCityCatalog.games.forEach { g ->
-                val bestScore = state.gameScores.filter { it.gameId == g.id }.maxOfOrNull { it.bestScore } ?: 0
+                val savedScore = state.gameScores.find { it.gameId == g.id }
+                val bestScore = savedScore?.bestScore ?: 0
+                val stars = savedScore?.starsEarned ?: 0
+                val accent = gameAccentColor(g.id)
+                val coverRes = gameCoverRes(g.id, g.number)
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .border(1.dp, accent.copy(alpha = 0.35f), MaterialTheme.shapes.medium)
                         .clickable { activeGame = g }
                         .testTag("game_card_${g.id}"),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Row(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        GameVisualBadge(gameId = g.id, size = 48.dp)
-                        Column(modifier = Modifier.weight(1f)) {
+                        Image(
+                            painter = painterResource(id = coverRes),
+                            contentDescription = if (isArabic) g.titleAr else g.titleEn,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(66.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(1.5.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+                        )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
                                 text = "#${g.number} • ${if (isArabic) g.titleAr else g.titleEn}",
                                 style = MaterialTheme.typography.titleSmall,
@@ -294,12 +392,32 @@ fun GameCityScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Text(
-                                text = "${g.badgeTag}  •  ${if (isArabic) "أفضل نتيجة" else "Best"}: $bestScore",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = JetBrainsMonoFamily,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Surface(
+                                    color = accent.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = "${g.badgeTag} • ${g.lessonId.uppercase()}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontFamily = JetBrainsMonoFamily,
+                                        color = accent,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Text(
+                                    text = "${if (isArabic) "الأفضل" else "Best"}: $bestScore",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = JetBrainsMonoFamily,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                                if (stars > 0) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Star, contentDescription = null, tint = ChemGold, modifier = Modifier.size(13.dp))
+                                        Text("$stars", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = ChemGold)
+                                    }
+                                }
+                            }
                         }
                         Button(onClick = { activeGame = g }) {
                             Text(if (isArabic) "العب" else "Play")
